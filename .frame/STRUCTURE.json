@@ -798,13 +798,13 @@
       ],
       "functions": {
         "isDirectory": {
-          "line": 53,
+          "line": 55,
           "params": [
             "folder"
           ]
         },
         "createAgentSessionHost": {
-          "line": 72,
+          "line": 74,
           "params": [
             "{\n  baseDir",
             "nodePath = process.execPath",
@@ -814,7 +814,7 @@
           ]
         }
       },
-      "sizeBytes": 19012,
+      "sizeBytes": 23182,
       "extraction": {
         "status": "parsed"
       },
@@ -42534,7 +42534,7 @@
           ]
         }
       },
-      "sizeBytes": 9512,
+      "sizeBytes": 16859,
       "extraction": {
         "status": "parsed"
       },
@@ -52754,6 +52754,6 @@
       "truncated": false,
       "samples": []
     },
-    "revision": "f8aa6e8ef403987032940bddc62418b087616872f6fcd01406ac6246374965c6"
+    "revision": "0a31525cce8c459fcb38ffd7e96f2e6aed92ce401828331ab3fcdd722c2e267e"
   }
 }
