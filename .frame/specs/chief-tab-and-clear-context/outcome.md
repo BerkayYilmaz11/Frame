@@ -5,3 +5,11 @@
 _Captured: 2026-12-20 · 5 file change(s)_
 
 ---
+
+## T02 — Follow a clear in the window
+
+`chiefChats.js` keeps the sessions before each clear per machine (`earlier`) and whether the machine's host sends them (`keeps`, false on an older server, where a clear still empties the screen). A change of session moves the events over at once; the next `open` replaces them with the host's. What did not fit the limit counts as `truncated`.
+
+_Captured: 2026-12-20 · 2 file change(s)_
+
+---
