@@ -266,7 +266,7 @@ const KINDS = {
       : pane('Terminal 1 · Claude Code', 'claude', [66, 40]);
     return frame('terminalGrid', focused, `
       <div class="gs-tv-bar">
-        ${region('chips', focused, 'gs-tv-chips', `${label('Home', 'gs-tab')}${label('Terminals', 'gs-tab gs-tab-active')}${chip('Terminal 1')}${chip('Terminal 2')}`)}
+        ${region('chips', focused, 'gs-tv-chips', `${label('Home', 'gs-tab')}${label('Chief', 'gs-tab')}${label('Terminals', 'gs-tab gs-tab-active')}${chip('Terminal 1')}${chip('Terminal 2')}`)}
         ${region('columns', focused, 'gs-tv-cols', `${label('1', 'gs-col-btn')}${label('2', 'gs-col-btn')}${label('3', 'gs-col-btn gs-col-on')}`)}
       </div>
       ${region('panes', focused, 'gs-grid gs-grid-3 gs-tv-grid', `

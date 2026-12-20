@@ -191,21 +191,85 @@ test('after a restart the conversation is there with its decisions and waiting m
   } finally { t.cleanup(); }
 });
 
-test('a new conversation puts the old one away: its cards end with the reason, nothing of it comes back', async () => {
+const types = (events) => events.map((e) => (e.type === 'host' ? e.name : e.type));
+
+test('clearing the context: what was said stays readable and ends with the clear, the Chief goes on knowing none of it', async () => {
   const t = setup({ terms: { a: { status: 'ready', agent: 'claude' } } });
   try {
     await t.chats.send(t.P, 'tool terminal_send {"id":"a","text":"deploy"}');
     await until(() => t.chats.open(t.P).pending[0], 'the card');
+    await t.chats.send(t.P, 'not sent yet');
     const old = t.chats.state(t.P).sessionId;
     assert.deepEqual(await t.chats.fresh(t.P), { ok: true });
     const opened = t.chats.open(t.P);
-    assert.deepEqual([opened.state.status, opened.events, opened.pending], ['none', [], []]);
-    assert.deepEqual(decisions(t.sessions.events(old)).map((d) => d.reason), ['A new conversation was started.']);
+    assert.deepEqual([opened.state.status, opened.state.sessionId, opened.events, opened.pending], ['none', null, [], []]);
+    assert.deepEqual(opened.state.held.map((m) => m.text), ['not sent yet'], 'the user\'s unsent message stays');
+    assert.deepEqual([opened.earlier.map((e) => e.sessionId), opened.earlierCut], [[old], false]);
+    const before = opened.earlier[0].events;
+    assert.deepEqual(decisions(before).map((d) => [d.verdict, d.reason]), [['cancelled', 'The context was cleared.']]);
+    assert.ok(types(before).indexOf('decision') < types(before).indexOf('cleared'));
+    assert.deepEqual(types(t.events).filter((x) => ['decision', 'cleared'].includes(x)), ['decision', 'cleared'], 'an open window hears both');
     assert.equal(t.sessions.get(old).running, false);
+    assert.deepEqual(t.writes, [], 'the agents were left alone');
+
     await t.chats.send(t.P, 'history');
-    await until(() => t.chats.state(t.P).status === 'idle', 'the new one');
-    assert.notEqual(t.chats.state(t.P).sessionId, old);
-    assert.equal(t.history(t.chats.state(t.P).sessionId).length, 1);
+    await until(() => ends(t.events) === 1, 'the new one');
+    const now = t.chats.state(t.P).sessionId;
+    assert.notEqual(now, old);
+    assert.deepEqual(t.history(now), ['not sent yet\n\nhistory']);
+    assert.ok(!t.launches(now)[0].includes('--resume'));
+  } finally { t.cleanup(); }
+});
+
+test('each clear is its own, they are there after a restart, and one with nothing said adds none', async () => {
+  const t = setup();
+  try {
+    assert.deepEqual(await t.chats.fresh(t.P), { ok: true });
+    assert.deepEqual(t.chats.open(t.P).earlier, []);
+    const ids = [];
+    for (const [n, text] of ['one', 'two'].entries()) {
+      await t.chats.send(t.P, text);
+      await until(() => ends(t.events) === n + 1, text);
+      ids.push(t.chats.state(t.P).sessionId);
+      await t.chats.fresh(t.P);
+      await t.chats.fresh(t.P); // nothing to clear
+    }
+    await t.chats.send(t.P, 'three');
+    await until(() => ends(t.events) === 3, 'three');
+    t.close();
+
+    const again = t.make();
+    const opened = again.chats.open(t.P);
+    assert.deepEqual(opened.earlier.map((e) => e.sessionId), ids);
+    for (const [n, text] of ['one', 'two'].entries()) {
+      assert.equal(opened.earlier[n].events.find((e) => e.type === 'user').text, text);
+      assert.equal(types(opened.earlier[n].events).filter((x) => x === 'cleared').length, 1);
+    }
+    assert.equal(opened.events.find((e) => e.type === 'user').text, 'three');
+    await again.chats.send(t.P, 'four');
+    await until(() => ends(again.events) === 1, 'four');
+    assert.deepEqual(t.history(again.chats.state(t.P).sessionId), ['three', 'four'], 'only from the last clear on');
+  } finally { t.cleanup(); }
+});
+
+test('a conversation from before this version is cleared like any other; a log that is gone is passed over', async () => {
+  const t = setup();
+  try {
+    await t.chats.send(t.P, 'hello');
+    await until(() => ends(t.events) === 1, 'the turn');
+    const id = t.chats.state(t.P).sessionId;
+    t.close();
+    const file = path.join(t.root, 'chief-chats.json');
+    const store = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(store.chats[t.P].earlier, undefined, 'the file is as it was');
+    store.chats[t.P].earlier = ['00000000-0000-4000-8000-000000000000'];
+    fs.writeFileSync(file, JSON.stringify(store));
+
+    const again = t.make();
+    assert.deepEqual(again.chats.open(t.P).earlier, []);
+    await again.chats.fresh(t.P);
+    assert.deepEqual(again.chats.open(t.P).earlier.map((e) => e.sessionId), [id]);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).chats[t.P].earlier, [id], 'and leaves the list');
   } finally { t.cleanup(); }
 });
 

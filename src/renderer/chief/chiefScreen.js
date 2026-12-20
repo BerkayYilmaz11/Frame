@@ -5,13 +5,13 @@
  *   conversation  with what waits on the user docked above the message box
  *   side list     the project's agents and the queue
  *
- * Hosted by multiTerminalUI as the `chief` panel and opened from the Chief
- * row in the sidebar, nowhere else. It draws what chiefChats holds and
+ * Hosted by multiTerminalUI as the `chief` panel and opened from the Chief tab
+ * in the top bar and the Chief row in the sidebar. It draws what chiefChats holds and
  * chiefModel phrases; everything the Chief may do is decided in the main
  * process. A draft is kept per project and machine while Frame runs.
  */
 
-const { Shield, PanelRight, ChevronDown, ChevronRight, Ellipsis, Plus, Bell, BellOff, Check, X, CornerDownRight, ListOrdered, CircleAlert } = require('lucide');
+const { Shield, PanelRight, ChevronDown, ChevronRight, Ellipsis, Eraser, Bell, BellOff, Check, X, CornerDownRight, ListOrdered, CircleAlert } = require('lucide');
 const state = require('../state');
 const laneStatus = require('../laneStatus');
 const { createChatView } = require('../chat/chatView');
@@ -31,7 +31,7 @@ let host = null;       // the conversation's column
 let view = null;       // chatView of `shown`
 let shown = null;      // { projectPath, key } on screen
 let after = null;      // the start state's second half, under the message box
-let menu = null;       // 'mode' | 'more' | 'fresh' | null
+let menu = null;       // 'mode' | 'more' | 'clear' | null
 let running = false;   // a tool line already says what the Chief is doing
 const drafts = new Map(); // projectPath#key → text
 const unfolded = new Set(); // keys of the tool runs the user opened
@@ -95,12 +95,12 @@ function drawBar() {
   if (menu === 'mode') modeWrap.append(modePanel(m));
 
   const moreWrap = el('div', 'chief-menu-wrap');
-  const more = iconButton(Ellipsis, 'More', () => setMenu(menu === 'more' || menu === 'fresh' ? null : 'more'));
+  const more = iconButton(Ellipsis, 'More', () => setMenu(menu === 'more' || menu === 'clear' ? null : 'more'));
   more.dataset.id = 'more';
   more.setAttribute('aria-haspopup', 'menu');
-  more.setAttribute('aria-expanded', String(menu === 'more' || menu === 'fresh'));
+  more.setAttribute('aria-expanded', String(menu === 'more' || menu === 'clear'));
   moreWrap.append(more);
-  if (menu === 'more' || menu === 'fresh') moreWrap.append(morePanel(m));
+  if (menu === 'more' || menu === 'clear') moreWrap.append(morePanel(m));
   const side = button('chief-rail-btn', null, () => { railOpen = !railOpen; drawBar(); });
   side.dataset.id = 'rail';
   side.setAttribute('aria-expanded', String(railOpen));
@@ -133,13 +133,13 @@ function matrixTable(mode) {
 }
 
 /** The one place the mode changes: an explicit button under what each mode does. */
-function switchRow(m, primary) {
+function switchRow(m) {
   const auto = m.mode === M.MODES.AUTO;
   const n = chats.waiting(m);
   const row = el('div', 'chief-switch');
   const here = m.serverKey ? `Only for ${m.label}.` : 'Only for this Mac.';
   const rest = auto ? ' Every step waits for your yes again.' : n ? ` The ${n} waiting now ${n === 1 ? 'stays' : 'stay'} with you.` : ' You can switch back at any time.';
-  const b = button(`chief-btn${primary ? ' primary' : ''}`, auto ? 'Switch to user-guided' : 'Switch to full auto', async () => {
+  const b = button('chief-btn primary', auto ? 'Switch to user-guided' : 'Switch to full auto', async () => {
     b.disabled = true;
     const r = await chats.settings(shown.projectPath, shown.key, { mode: auto ? M.MODES.GUIDED : M.MODES.AUTO });
     if (r.ok === false) { view.setNotice(r.message); b.disabled = false; return; }
@@ -153,44 +153,50 @@ function modePanel(m) {
   const pop = el('div', 'chief-pop chief-pop-mode');
   pop.setAttribute('role', 'dialog');
   pop.setAttribute('aria-label', 'What the Chief may do');
-  pop.append(matrixTable(m.mode), switchRow(m, true));
+  pop.append(matrixTable(m.mode), switchRow(m));
   return pop;
 }
 
 function morePanel(m) {
   const pop = el('div', 'chief-pop chief-pop-more');
   pop.setAttribute('role', 'menu');
-  if (menu === 'fresh') {
+  if (menu === 'clear') {
     pop.setAttribute('role', 'dialog');
-    pop.append(el('p', null, 'Start a new conversation? This one is put away and cannot be opened again. The agents keep working.'));
+    pop.setAttribute('aria-label', 'Clear context');
+    const says = m.keeps
+      ? 'The Chief forgets this conversation. Its messages stay on screen.'
+      : `The Chief forgets this conversation, and its messages leave the screen. Update Frame Server on ${m.label} to keep them.`;
+    pop.append(el('p', null, says), el('p', null, 'Cards waiting on you are cancelled. The agents and the queue keep going.'));
     const row = el('div', 'chief-pop-actions');
-    const yes = button('chief-btn primary', 'New conversation', async () => {
+    const yes = button('chief-btn primary', 'Clear context', async () => {
       yes.disabled = true;
       const r = await call('fresh');
       setMenu(null);
       if (!r.ok) view.setNotice(r.message || 'That did not work. Try again.');
       else view.focus();
     });
-    row.append(yes, button('chief-btn', 'Keep this one', () => setMenu(null)));
+    row.append(yes, button('chief-btn', 'Cancel', () => setMenu(null)));
     pop.append(row);
     return pop;
   }
-  const fresh = button('chief-pop-item', null, () => setMenu('fresh'));
-  fresh.setAttribute('role', 'menuitem');
-  fresh.disabled = !m.state.sessionId;
-  fresh.append(icon(Plus), el('span', null, 'New conversation'));
+  const clear = button('chief-pop-item', null, () => setMenu('clear'));
+  clear.setAttribute('role', 'menuitem');
+  clear.disabled = !m.state.sessionId;
+  clear.append(icon(Eraser), el('span', null, 'Clear context'));
   const notes = button('chief-pop-item', null, () => chats.settings(shown.projectPath, shown.key, { notes: !m.notes }));
   notes.setAttribute('role', 'menuitemcheckbox');
   notes.setAttribute('aria-checked', String(m.notes));
-  notes.append(icon(m.notes ? Bell : BellOff), el('span', null, 'Tell it when agents finish or wait'), el('small', null, m.notes ? 'On' : 'Off'));
-  pop.append(fresh, notes);
+  const what = el('span', 'chief-pop-what', 'Let the Chief know when an agent finishes or needs you');
+  what.append(el('span', 'chief-pop-hint', 'Off: it only looks when you ask'));
+  notes.append(icon(m.notes ? Bell : BellOff), what, el('small', null, m.notes ? 'On' : 'Off'));
+  pop.append(clear, notes);
   return pop;
 }
 
 function setMenu(next) {
   menu = next;
   drawBar();
-  if (next === 'fresh') { const b = bar.querySelector('.chief-pop .primary'); if (b) b.focus(); }
+  if (next === 'clear') { const b = bar.querySelector('.chief-pop .primary'); if (b) b.focus(); }
 }
 
 /** Another machine's Chief: the screen changes to it; one in a terminal opens there. */
@@ -232,7 +238,13 @@ function drawRow(row) {
       node.append(icon(Check), body);
       return node;
     }
-    case 'gap': { const node = el('div', 'chief-divider'); node.append(el('span', null, row.text)); return node; }
+    case 'gap': {
+      const node = el('div', 'chief-divider');
+      const text = el('span', null, row.text);
+      if (row.at) text.append(' ', time(row.at, { day: true }));
+      node.append(text);
+      return node;
+    }
     default: return null; // the user's and the Chief's words, notices and errors: the chat view's own
   }
 }
@@ -247,10 +259,13 @@ function lineNode(className, mark, { text, quote, detail }) {
   return node;
 }
 
-function time(at) {
-  const node = el('time', null, new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+/** The time of day; `day`: with the date when that was another day. */
+function time(at, { day = false } = {}) {
+  const when = new Date(at);
+  const date = day && when.toDateString() !== new Date().toDateString() ? { month: 'short', day: 'numeric' } : {};
+  const node = el('time', null, when.toLocaleString([], { ...date, hour: '2-digit', minute: '2-digit' }));
   node.dateTime = at;
-  node.title = new Date(at).toLocaleString();
+  node.title = when.toLocaleString();
   return node;
 }
 
@@ -278,10 +293,12 @@ function activityNode(row) {
   return node;
 }
 
+/** What the screen shows of a conversation: what was said before each clear of the context, then what the Chief knows. */
 function rowsOf(items) {
   const list = terminals();
   const m = current();
   const rows = M.timeline(items, { terminals: list, gaps: m && m.gap !== null ? [{ after: m.gap, text: 'While you were away' }] : [] });
+  if (m) rows.unshift(...m.earlier.flatMap((session) => M.clearedRows(session, { terminals: list })));
   if (m && m.truncated) rows.unshift({ key: 'cut', kind: 'gap', text: 'Earlier messages are not shown' });
   running = rows.some((r) => (r.kind === 'activity' && r.running) || (r.kind === 'action' && r.state === 'running'));
   // An agent's text is redrawn when the terminals it names change.
@@ -342,7 +359,7 @@ function drawState() {
 
 const drawDock = () => { if (deck && shown) deck.draw(idOf(shown)); };
 
-/** Before the first message: what the Chief is for, something to ask, what it may do. */
+/** Nothing said yet: what the Chief is for, something to ask, and what the agents do now. */
 function drawStart(m) {
   if (!host.classList.contains('is-blank')) return;
   if (!m.connected) { // not read yet: whether there is a conversation is not known
@@ -362,10 +379,15 @@ function drawStart(m) {
     b.append(icon(CornerDownRight, 13), el('span', null, idea));
     ideas.append(b);
   }
-  const rules = el('div', 'chief-start-rules');
-  rules.append(matrixTable(m.mode), switchRow(m, false));
-  after.replaceChildren(ideas, rules);
+  after.replaceChildren(ideas, el('p', 'chief-start-live'));
+  drawLive();
   view.redraw();
+}
+
+/** The start screen's line on the agents follows them while it is on screen. */
+function drawLive() {
+  const line = after && after.querySelector('.chief-start-live');
+  if (line) line.textContent = M.agentsLine(terminals(), chats.waiting(current()));
 }
 
 // ─── the panel ──────────────────────────────────────────────
@@ -393,7 +415,7 @@ function onChats({ projectPath, key, what, event }) {
   if (shown && key === shown.key && view) {
     const m = current();
     if (what === 'event' && view.sessionId === event.sessionId) view.addEvent(event);
-    else if (what === 'event') { load(m); view.sessionId = event.sessionId; } // a new conversation began
+    else if (what === 'event') { load(m); view.sessionId = event.sessionId; } // a new session began
     else if (what === 'opened' || (what === 'state' && m.state.sessionId && view.sessionId !== m.state.sessionId) || (what === 'state' && !m.state.sessionId && m.state.status === 'none')) load(m);
     if (what !== 'event') drawState();
   }
@@ -404,6 +426,7 @@ function onChats({ projectPath, key, what, event }) {
 function onTerminals() {
   if (!panel || !panel.classList.contains('visible') || !view) return;
   rail.draw();
+  drawLive();
   const stuck = bar.querySelector('.chief-rail-btn .chief-count');
   if (Number(stuck ? stuck.textContent : 0) !== rail.agentsWaiting()) drawBar();
   const now = terminals().map((t) => `${t.id}:${t.workspaceName}:${t.name}`).join('|');

@@ -4,9 +4,13 @@
  * you read from; the truth stays in the main process (chiefChatHost).
  *
  * A machine: { key, serverKey, label, kind: 'chat'|'terminal', connected, link,
- *   state, mode, notes, pending, events, truncated, opened, away, gap }
+ *   state, mode, notes, pending, events, truncated, earlier, keeps, opened, away, gap }
  * `key` is 'local' for this Mac, else the server's key. `events` fills once
  * the conversation is opened; until then only the state and what waits are kept.
+ *
+ * `earlier`: [{ sessionId, events }], what was said before each time the
+ * context was cleared, oldest first. `keeps` is false for a server on a version
+ * that does not send it: there a clear still takes the messages off the screen.
  *
  * A server's Chief goes on while this window has no connection to it. `away`
  * is the last event seen before that; once the conversation is read again,
@@ -47,7 +51,7 @@ function blank(key) {
   return {
     key, serverKey: key === LOCAL ? null : key, label: key === LOCAL ? 'This Mac' : key, kind: 'chat', connected: true,
     state: { status: 'none', sessionId: null, held: [], requests: [], error: null }, mode: 'user-guided', notes: true, pending: [],
-    link: 'connected', events: [], truncated: false, opened: false, away: null, gap: null,
+    link: 'connected', events: [], truncated: false, earlier: [], keeps: true, opened: false, away: null, gap: null,
   };
 }
 
@@ -128,10 +132,17 @@ async function decide(projectPath, key, d, { decision, text = null, reason = nul
   }
 }
 
+/** The context was cleared: what was said moves above the line, and the next session begins empty. */
+function turnOver(m) {
+  if (m.keeps) m.earlier.push({ sessionId: m.events[0].sessionId, events: m.events });
+  m.events = [];
+  m.gap = null;
+}
+
 /** Take in what the Chief's host says of itself; only the fields that are there. */
 function take(m, { state: next, mode, notes, pending } = {}) {
   if (next) {
-    if (next.sessionId !== m.state.sessionId && m.events.length && m.events[0].sessionId !== next.sessionId) { m.events = []; m.gap = null; }
+    if (next.sessionId !== m.state.sessionId && m.events.length && m.events[0].sessionId !== next.sessionId) turnOver(m);
     m.state = { held: [], requests: [], error: null, ...next };
   }
   if (mode) m.mode = mode;
@@ -153,7 +164,9 @@ async function open(projectPath, key) {
   const since = m.events.filter((e) => e.sessionId === sessionId && e.seq > last); // pushed while this was on its way
   take(m, r);
   m.events = [...events, ...since];
-  m.truncated = !!r.truncated;
+  m.keeps = Array.isArray(r.earlier);
+  m.earlier = m.keeps ? r.earlier : [];
+  m.truncated = !!(r.truncated || r.earlierCut);
   m.opened = true;
   if (m.away) m.gap = m.away.sessionId === sessionId && m.away.seq < last ? m.away.seq : null;
   m.away = null;
@@ -225,7 +238,7 @@ function init() {
   ipcRenderer.on(IPC.CHIEF_EVENT, (_event, { projectPath, serverKey, event } = {}) => {
     if (!projectPath || !event) return;
     const m = ensure(projectPath, keyOf(serverKey));
-    if (m.events.length && m.events[0].sessionId !== event.sessionId) { m.events = []; m.gap = null; } // a new conversation
+    if (m.events.length && m.events[0].sessionId !== event.sessionId) turnOver(m);
     if (m.away && (m.away.sessionId !== event.sessionId || event.seq === m.away.seq + 1)) m.away = null; // nothing was missed
     markSeen(projectPath, m, event);
     if (m.opened || m.opening) m.events.push(event);

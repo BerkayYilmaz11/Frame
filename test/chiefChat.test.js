@@ -48,6 +48,20 @@ test('a window gets the beginning of a long tool result and the last events of a
   assert.deepEqual(C.trimEvents(undefined), { events: [], truncated: false });
 });
 
+test('what was said before a clear shares the window\'s limit, the newest first, and a log beyond it is not read', () => {
+  const log = (n) => Array.from({ length: n }, (_, i) => ({ type: 'text', seq: i + 1, text: 't' }));
+  const reads = [];
+  const before = (sessionId, n) => ({ sessionId, read: () => { reads.push(sessionId); return log(n); } });
+  const shape = (o) => [o.events.length, o.truncated, o.earlier.map((e) => [e.sessionId, e.events.length, e.events[0].seq]), o.earlierCut];
+  assert.deepEqual(shape(C.trimChain(log(3), [before('s1', 2), before('s2', 4)], 10)), [3, false, [['s1', 2, 1], ['s2', 4, 1]], false]);
+  reads.length = 0;
+  assert.deepEqual(shape(C.trimChain(log(3), [before('s0', 1), before('s1', 2), before('s2', 4)], 6)), [3, false, [['s2', 3, 2]], true]);
+  assert.deepEqual(reads, ['s2']);
+  assert.deepEqual(shape(C.trimChain(log(9), [before('s1', 2)], 6)), [6, true, [], true]);
+  assert.deepEqual(shape(C.trimChain([], [before('s1', 0), before('s2', 1)], 6)), [0, false, [['s2', 1, 1]], false], 'an empty log is nothing to show');
+  assert.deepEqual(C.trimChain(undefined), { events: [], truncated: false, earlier: [], earlierCut: false });
+});
+
 test('a changed role text is brought along once; the same one, or none, is not', () => {
   const key = C.roleKey('# Role: Chief\nold');
   assert.equal(C.prefaceFor(key, '# Role: Chief\nold'), '');
@@ -68,6 +82,9 @@ test('the store keeps what it can read and forgets the rest', () => {
   const more = C.withChat(s, '/b', { sessionId: 's2' });
   assert.deepEqual(Object.keys(more.chats), ['/a', '/b']);
   assert.deepEqual(Object.keys(C.withChat(more, '/a', { sessionId: null, held: [] }).chats), ['/b']);
+  const cleared = C.withChat(s, '/a', { sessionId: null, earlier: ['s0', 7, 's1', 's1', ''] });
+  assert.deepEqual(cleared.chats['/a'], { sessionId: null, startedAt: null, roleKey: null, earlier: ['s0', 's1'] }, 'a cleared one is kept for what was said before');
+  assert.deepEqual(C.normalizeStore(JSON.parse(JSON.stringify(cleared))), cleared);
   assert.ok(C.POLICY.deny.includes('Write') && C.POLICY.deny.includes('Edit') && C.POLICY.deny.includes('NotebookEdit'));
   assert.equal(C.POLICY.mode, 'auto', 'looking something up does not ask the user');
 });

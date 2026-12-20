@@ -1,12 +1,13 @@
 /**
- * chiefLane — the Chief's row in the sidebar, and the terminal Chief of
- * servers without the conversation (lead-agent spec; chief-chat-screen T10).
+ * chiefLane — the Chief's row in the sidebar and its tab in the top bar, and
+ * the terminal Chief of servers without the conversation (lead-agent spec;
+ * chief-chat-screen T10, chief-tab-and-clear-context).
  *
- * The row opens the Chief on its remembered machine: a screen in the center
+ * Both open the Chief on its remembered machine: a screen in the center
  * (chief/chiefScreen.js), or a terminal on a Frame Server that cannot run the
  * conversation. The number on it is everything waiting on the user over all
- * machines; clicking it decides right there (chief/chiefPeek.js), also from
- * the collapsed strip. A new card raises a notice while its Chief is not on
+ * machines; clicking it decides right there (chief/chiefPeek.js), as it does
+ * on the tab and in the collapsed strip. A new card raises a notice while its Chief is not on
  * screen. Needs you and the palette's Start queue read from here.
  *
  * A server's terminal Chief ("Chief · host", T12) runs in the project's clone
@@ -50,7 +51,8 @@ const ensuring = new Set(); // `projectPath#serverKey` with an ensure in flight
 let serverTimer = null;
 
 let navMenuOpen = false;
-let peek = null;       // the popover on the row's number
+let peek = null;       // the popover on the number
+let peekAt = 'side';   // which number it stands at: 'side' (the row, or the collapsed strip) or 'tab'
 let surface = null;    // what the center shows (projectListUI tells)
 let lit = false;       // the row as last drawn: the Chief is what the center shows
 const seen = new Map(); // projectPath#key → ids already announced
@@ -573,7 +575,7 @@ function announce(projectPath, m, d) {
   const what = d.kind === 'question' ? 'has a question for you'
     : d.kind === 'permission' ? `asks for your permission: ${d.verb.replace(/^The Chief itself wants to /, '')}`
       : `waits for your approval: ${[d.verb, d.target && d.target.label].filter(Boolean).join(' ')}`;
-  const close = notify.info(`${who} ${what}.`, { sticky: true, ...(here ? { action: { label: 'Decide', onClick: () => peek.open() } } : {}) });
+  const close = notify.info(`${who} ${what}.`, { sticky: true, ...(here ? { action: { label: 'Decide', onClick: () => { peekAt = 'side'; peek.open(); } } } : {}) });
   toast = { id: d.id, close };
 }
 
@@ -632,10 +634,29 @@ function openPending(projectPath) {
   return openChief(projectPath, first ? first.key : chiefChats.selected(projectPath));
 }
 
-/** The number on the row and in the strip: a click decides right there. */
-function badgeHtml(n, className) {
+/** The number on the row, in the strip and on the tab: a click decides right there. `at` as peekAt. */
+function badgeHtml(n, className, at = 'side') {
   if (!n) return '';
-  return `<button type="button" class="${className}" data-chief-peek tabindex="-1" aria-haspopup="dialog" aria-expanded="${!!peek && peek.isOpen()}" aria-label="${n} waiting on you. Decide here" title="Waiting on you — decide here">${n}</button>`;
+  return `<button type="button" class="${className}" data-chief-peek="${at}"${at === 'side' ? ' tabindex="-1"' : ''} aria-haspopup="dialog" aria-expanded="${!!peek && peek.isOpen() && peekAt === at}" aria-label="${n} waiting on you. Decide here" title="Waiting on you — decide here">${n}</button>`;
+}
+
+/** A number was clicked: the popover opens at it, moves to it, or closes. */
+function togglePeek(at) {
+  const here = peek.isOpen() && peekAt === at;
+  peek.close();
+  if (here) return;
+  peekAt = at;
+  peek.open();
+}
+
+/** Where the popover stands: at its number, else at what opens the Chief there; the other place when that one is not on screen. */
+function peekAnchor() {
+  const places = {
+    side: ['[data-chief-peek="side"]', '.chief-open-btn, .chief-strip-btn'],
+    tab: ['[data-chief-peek="tab"]', '.btn-lane-chief'],
+  };
+  return [...places[peekAt], ...places[peekAt === 'tab' ? 'side' : 'tab']]
+    .flatMap((q) => [...document.querySelectorAll(q)]).find((b) => b.offsetParent);
 }
 
 /**
@@ -717,7 +738,7 @@ function renderNav() {
     strip.innerHTML = `<button type="button" class="strip-btn chief-strip-btn${on}" tabindex="-1" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${CHIEF_ICON}</button>${badgeHtml(total, 'chief-pending-badge')}`;
     strip.querySelector('.chief-strip-btn').addEventListener('click', (e) => { e.stopPropagation(); openChief(projectPath, sel); });
   }
-  for (const b of document.querySelectorAll('[data-chief-peek]')) b.addEventListener('click', (e) => { e.stopPropagation(); peek.toggle(); });
+  for (const b of document.querySelectorAll('[data-chief-peek="side"]')) b.addEventListener('click', (e) => { e.stopPropagation(); togglePeek('side'); });
   emitChange();
 }
 
@@ -728,11 +749,28 @@ function chiefIsOpen(projectPath) {
   return !!id && id === chiefAt(projectPath, chiefChats.selected(projectPath));
 }
 
-/** What the center shows now (projectListUI, with its own rows). */
+/** What the center shows now (multiTerminalUI, and projectListUI with its own rows). */
 function setSurface(next) {
   surface = next;
   const projectPath = state.getProjectPath();
   if (projectPath && manager && chiefIsOpen(projectPath) !== lit) renderNav();
+}
+
+/** The Chief tab beside Home (terminalTabBar draws it), or null without a project. */
+function tabState() {
+  const projectPath = state.getProjectPath();
+  if (!projectPath || !manager) return null;
+  const m = chiefChats.machine(projectPath, chiefChats.selected(projectPath));
+  return {
+    on: chiefIsOpen(projectPath), icon: CHIEF_ICON, title: `Chief on ${m.label}: ${chiefSummary(projectPath, m).text}`,
+    badge: badgeHtml(waitingAll(projectPath).length, 'chief-pending-badge', 'tab'),
+  };
+}
+
+/** The Chief of the remembered machine. */
+function openSelected() {
+  const projectPath = state.getProjectPath();
+  return projectPath ? openChief(projectPath, chiefChats.selected(projectPath)) : null;
 }
 
 /** Show the Chief at `key` ('local' or a server key): its screen, or the terminal of a server without one. */
@@ -775,8 +813,7 @@ function init(multiTerminalUI) {
     blocked: (d) => (d.connected ? '' : `You can decide once ${d.label} is connected again.`),
     note: (d) => (chiefChats.machines(state.getProjectPath()).length > 1 ? `on ${d.label}` : ''),
     openChief: () => openPending(state.getProjectPath()),
-    // The number where it is on screen: the row's, or the collapsed strip's.
-    anchor: () => ['[data-chief-peek]', '.chief-open-btn, .chief-strip-btn'].flatMap((q) => [...document.querySelectorAll(q)]).find((b) => b.offsetParent),
+    anchor: peekAnchor,
     onToggle: () => renderNav(),
   });
   chiefChats.init();
@@ -838,4 +875,4 @@ function init(multiTerminalUI) {
   require('./queueView').onChange(() => { for (const id of chiefs.keys()) renderQueueBar(id); });
 }
 
-module.exports = { init, handleStart, ensureServers, setSurface, openChief, openPending, pendingCount, onChange, startQueue, _chiefs: chiefs };
+module.exports = { init, handleStart, ensureServers, setSurface, tabState, togglePeek, openSelected, openChief, openPending, pendingCount, onChange, startQueue, _chiefs: chiefs };
