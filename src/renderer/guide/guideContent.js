@@ -166,7 +166,7 @@ const CHAPTERS = [
           { p: 'The project\'s rows hold what belongs to the whole project:' },
           { list: [
             'Needs you — every agent waiting for a yes (a permission or a question with options), in any workspace, and the Chief\'s approvals; ready pull requests and queue reviews are listed below them. An agent that just finished its turn is not listed: it waits for your next prompt.',
-            'Chief — the project\'s lead agent, on the machine named beside it. It opens in the center: you write to it there, and your first message starts it. The number on the row is what it waits on you for; click the number to decide without leaving where you are.',
+            'Chief — the project\'s lead agent, on the machine named beside it. It opens in the center, from here or from the Chief tab beside Home: you write to it there, and your first message starts it. The number on the row and the tab is what it waits on you for; click the number to decide without leaving where you are. Clear context, in its ⋯ menu, lets it start over: it forgets the conversation, the messages stay on screen.',
             'Queue — tasks and specs waiting for the Chief; drop a task or a spec on it to queue it.',
             'Specs, Tasks, Sessions and GitHub {kbd:sidebar.github} — each opens as a page in the center.'
           ] },
@@ -259,7 +259,7 @@ const CHAPTERS = [
         title: 'Home',
         sketch: { kind: 'home', focus: 'launcher,terminals' },
         blocks: [
-          { p: 'Home {kbd:lane.home} is the project at a glance, and the permanent first chip in the top bar:' },
+          { p: 'Home {kbd:lane.home} is the project at a glance, and the permanent first tab in the top bar, with the Chief beside it:' },
           { list: [
             'Terminals — the Start an agent launcher and every running terminal, the ones waiting on you first.',
             'Last Sessions — your three most recent Claude Code sessions, one click to resume.',

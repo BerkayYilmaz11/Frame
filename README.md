@@ -103,7 +103,7 @@ shell beside them, in tabs or a grid of up to nine real terminals.
 
 Every project gets a **Chief**: a conversation with a Claude Code session that
 can see every terminal on its machine. You talk to the Chief instead of ten
-terminals.
+terminals, from its tab beside Home.
 
 - **It sees the work.** It reads each agent's screen and status: working,
   waiting on you, done.
@@ -117,6 +117,9 @@ terminals.
   edit it, approve it or say why not. In full auto
   it goes ahead and tells you. An answer that would leave a lasting
   permission, such as "always allow", always asks you first.
+
+When a conversation gets long, **Clear context** lets the Chief start over. The
+messages stay on screen, and the agents and the queue keep going.
 
 A server has its own Chief, so the work goes on while your laptop is closed.
 

@@ -5,8 +5,8 @@
  *   conversation  with what waits on the user docked above the message box
  *   side list     the project's agents and the queue
  *
- * Hosted by multiTerminalUI as the `chief` panel and opened from the Chief
- * row in the sidebar, nowhere else. It draws what chiefChats holds and
+ * Hosted by multiTerminalUI as the `chief` panel and opened from the Chief tab
+ * in the top bar and the Chief row in the sidebar. It draws what chiefChats holds and
  * chiefModel phrases; everything the Chief may do is decided in the main
  * process. A draft is kept per project and machine while Frame runs.
  */

@@ -61,3 +61,11 @@ _Captured: 2026-12-20 · 4 file change(s)_
 _Captured: 2026-12-20 · 4 file change(s)_
 
 ---
+
+## T09 — Guide, README and comments
+
+Described the Chief tab and Clear context in `guideContent.js`, `guideSketches.js` and `README.md`, and corrected the comments on where the Chief opens from. "New conversation" is nowhere left in the sources or the guide. Also removed `chiefPeek`'s `toggle`, which had no caller since T08. Followup: `test/structureRead.test.js:107` fails most runs on a fast disk, because two writes of the same size get the same timestamp.
+
+_Captured: 2026-12-20 · 6 file change(s)_
+
+---

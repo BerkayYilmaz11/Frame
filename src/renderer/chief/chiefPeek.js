@@ -5,7 +5,7 @@
  * row, on the tab and in the collapsed strip, and from the notice of a new card.
  *
  *   createPeek({ list, decide, openTerminal, blocked, note, openChief, anchor, onToggle })
- *   → { open(), close(), toggle(), draw(), isOpen() }
+ *   → { open(), close(), draw(), isOpen() }
  *
  * `anchor()` is the element it stands beside, or under in the top bar; the cards are the dock's own.
  */
@@ -87,7 +87,6 @@ function createPeek({ list, decide, openTerminal, blocked, note, openChief, anch
   return {
     open,
     close,
-    toggle: () => (node ? close() : open()),
     isOpen: () => !!node,
     /** Something waiting changed. Nothing left: it closes. */
     draw() {
