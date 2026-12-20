@@ -142,6 +142,7 @@ class MultiTerminalUI {
     // Wire up top bar callbacks
     this.tabBar.onGoHome = () => this.goHome();
     this.tabBar.onOpenChief = () => require('./chiefLane').openSelected();
+    this.tabBar.onDecideChief = () => require('./chiefLane').togglePeek('tab');
     this.tabBar.onEnterTerminals = () => this.showTerminals();
     this.tabBar.onDropTerminals = () => this.dropTerminalsFromStrip();
     this.tabBar.onEnterTerminal = (terminalId) => this.enterLane(terminalId);

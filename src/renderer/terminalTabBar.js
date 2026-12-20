@@ -79,6 +79,7 @@ class TerminalTabBar {
     this.availableShells = [];
     this.onGoHome = null;          // Callback: return to Home
     this.onOpenChief = null;       // Callback: show the Chief
+    this.onDecideChief = null;     // Callback: what waits on the user, under the tab
     this.onEnterTerminals = null;  // Callback: show the Terminals section
     this.onDropTerminals = null;   // Callback: drop Terminals from this strip
     this.onEnterTerminal = null;   // Callback: (terminalId) => enlarge that terminal
@@ -284,7 +285,7 @@ class TerminalTabBar {
       <button class="btn-lane-chief ${chief.on ? 'current' : ''}" type="button" title="${escapeHtml(chief.title)}">
         ${chief.icon}
         <span class="btn-lane-home-label">Chief</span>
-      </button>` : '';
+      </button>${chief.badge}` : '';
   }
 
   /**
@@ -427,6 +428,10 @@ class TerminalTabBar {
       }
       if (sectionEl) {
         if (this.onActivateSection) this.onActivateSection(sectionEl.dataset.key);
+        return;
+      }
+      if (e.target.closest('[data-chief-peek]')) {
+        if (this.onDecideChief) this.onDecideChief();
         return;
       }
       if (e.target.closest('.btn-lane-chief')) {

@@ -53,3 +53,11 @@ _Captured: 2026-12-20 · 2 file change(s)_
 _Captured: 2026-12-20 · 4 file change(s)_
 
 ---
+
+## T08 — The number on the Chief tab, with the decisions under it
+
+`chiefLane.tabState()` brings the tab's number, counted as the row's, and `togglePeek(at)` opens the one popover at the number that was clicked, moves it or closes it. `chiefPeek.js` stands under an anchor in the top bar and beside one in the sidebar; the notice's Decide opens at the sidebar, or at the tab when neither row nor strip is on screen. Not seen in a running window: this host has no display.
+
+_Captured: 2026-12-20 · 4 file change(s)_
+
+---

@@ -1,13 +1,13 @@
 /**
  * chiefPeek — what waits on the user over every machine's Chief, in a popover
- * beside the sidebar (chief-chat-screen T10): decide without leaving the
- * workspace you are in. Opened from the count on the Chief row, from the same
- * count in the collapsed strip, and from the notice of a new card.
+ * beside the sidebar or under the Chief tab (chief-chat-screen T10): decide
+ * without leaving the workspace you are in. Opened from the count on the Chief
+ * row, on the tab and in the collapsed strip, and from the notice of a new card.
  *
  *   createPeek({ list, decide, openTerminal, blocked, note, openChief, anchor, onToggle })
  *   → { open(), close(), toggle(), draw(), isOpen() }
  *
- * `anchor()` is the element it stands beside; the cards are the dock's own.
+ * `anchor()` is the element it stands beside, or under in the top bar; the cards are the dock's own.
  */
 
 const { createDeck } = require('./decisionCard');
@@ -23,6 +23,13 @@ function createPeek({ list, decide, openTerminal, blocked, note, openChief, anch
   function place() {
     const at = anchor();
     if (!node || !at) return;
+    const tab = at.closest('.lane-bar-chief-tab');
+    if (tab) {
+      const t = tab.getBoundingClientRect();
+      node.style.left = `${Math.round(Math.max(GAP, Math.min(t.left, window.innerWidth - node.offsetWidth - GAP)))}px`;
+      node.style.top = `${Math.round(Math.max(GAP, Math.min(t.bottom + GAP, window.innerHeight - node.offsetHeight - GAP)))}px`;
+      return;
+    }
     const r = (at.closest('.desk-row') || at).getBoundingClientRect(); // beside the whole row, so the number stays in view
     node.style.left = `${Math.round(Math.min(r.right + GAP, window.innerWidth - node.offsetWidth - GAP))}px`;
     node.style.top = `${Math.round(Math.max(GAP, Math.min(r.top - 6, window.innerHeight - node.offsetHeight - GAP)))}px`;
