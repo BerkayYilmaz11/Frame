@@ -45,3 +45,11 @@ The start screen in `chiefScreen.js` is the introduction, the questions and `chi
 _Captured: 2026-12-20 · 2 file change(s)_
 
 ---
+
+## T07 — Add the Chief tab beside Home
+
+`terminalTabBar.js` draws a Chief tab beside Home from `chiefLane.tabState()` and redraws it by itself when the Chief changes; a click goes to `openSelected`, the same screen and machine as the sidebar row, and leaves the selected workspace alone. `multiTerminalUI.js` tells `chiefLane` the surface on every state change, since the sidebar does so only while its Project tab is mounted. This overturns `chief-chat-screen` B1. Not seen in a running window: this host has no display.
+
+_Captured: 2026-12-20 · 4 file change(s)_
+
+---

@@ -602,12 +602,13 @@
   line-height: 16px;
 }
 
-.btn-lane-home {
+.btn-lane-home,
+.btn-lane-chief {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  /* Home and Terminals never shrink; the page chips after them do. */
+  /* Home, the Chief and Terminals never shrink; the page chips after them do. */
   flex-shrink: 0;
   background: none;
   border: none;
@@ -627,7 +628,8 @@
   font-weight: 700;
 }
 
-.btn-lane-home:hover {
+.btn-lane-home:hover,
+.btn-lane-chief:hover {
   color: var(--text-primary);
   background: var(--bg-hover);
 }
@@ -635,9 +637,28 @@
 /* The surface currently on screen gets the highlight — the only thing that
    changes between views */
 .btn-lane-home.current,
+.btn-lane-chief.current,
 .lane-bar-section.current {
   color: var(--selected-fg);
   background: var(--selected-bg);
+}
+
+/* The Chief's tab, with what waits on the user beside its name. */
+.lane-bar-chief-tab {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.lane-bar-chief-tab[hidden] {
+  display: none;
+}
+
+.btn-lane-chief svg {
+  display: block;
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
 }
 
 .lane-bar-divider {

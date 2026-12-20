@@ -1,8 +1,9 @@
 /**
  * Terminal Top Bar Module (historically the tab bar)
  *
- * Persistent bar above the terminal content area. Home is permanent. After
- * it comes Terminals and, as a breadcrumb beside it, a chip for **every live
+ * Persistent bar above the terminal content area. Home is permanent, and
+ * beside it, while a project is open, the Chief (chiefLane says how it
+ * stands). After them comes Terminals and, as a breadcrumb beside it, a chip for **every live
  * terminal of the project** — enlarged or not, the terminals are always
  * reachable from up here. Terminals itself is the grid of all of them; a
  * chip is that one terminal enlarged. Then a chip per open section
@@ -77,6 +78,7 @@ class TerminalTabBar {
     this.shellMenu = null;
     this.availableShells = [];
     this.onGoHome = null;          // Callback: return to Home
+    this.onOpenChief = null;       // Callback: show the Chief
     this.onEnterTerminals = null;  // Callback: show the Terminals section
     this.onDropTerminals = null;   // Callback: drop Terminals from this strip
     this.onEnterTerminal = null;   // Callback: (terminalId) => enlarge that terminal
@@ -95,6 +97,7 @@ class TerminalTabBar {
     this._createShellMenu();
     this._loadAvailableShells();
     this._watchLaneStatus();
+    require('./chiefLane').onChange(() => this._renderChiefTab());
   }
 
   _injectStyles() {
@@ -187,10 +190,10 @@ class TerminalTabBar {
   }
 
   /**
-   * The left section: Home, then Terminals with its terminals as a
-   * breadcrumb, then a chip per open section.
+   * The left section: Home and the Chief, then Terminals with its terminals
+   * as a breadcrumb, then a chip per open section.
    *
-   * Home is permanent. Terminals is the grid of every terminal; each chip
+   * Home and the Chief are permanent. Terminals is the grid of every terminal; each chip
    * after it is that one terminal enlarged, and they are all listed whether
    * the user ever enlarged them or not. Whichever surface is on screen gets
    * the highlight — Terminals while the grid shows, the chip while its own
@@ -225,6 +228,7 @@ class TerminalTabBar {
         ${lucideIcon(Home, 15)}
         <span class="btn-lane-home-label">Home</span>
       </button>
+      <span class="lane-bar-chief-tab"></span>
       ${showTerminals || sections.length || specDrawer || taskDrawer ? '<span class="lane-bar-divider"></span>' : ''}
       ${showTerminals ? `
         <button class="lane-bar-section lane-bar-terminals ${onTerminals && !shownId ? 'current' : ''}" title="All terminals">
@@ -260,9 +264,27 @@ class TerminalTabBar {
       `).join('')}
     `;
 
+    this._renderChiefTab();
+
     // New terminal, at the end of the terminal group: opens one in the
     // default shell and enlarges it — no detour through the Terminals grid.
     tooltip.attach(left.querySelector('.lane-bar-new-terminal'), 'New terminal', { placement: 'bottom' });
+  }
+
+  /**
+   * The Chief tab. It changes with the Chief, not with the terminals, so it is
+   * also drawn by itself; without a project there is none.
+   */
+  _renderChiefTab() {
+    const slot = this.element && this.element.querySelector('.lane-bar-chief-tab');
+    if (!slot) return;
+    const chief = require('./chiefLane').tabState();
+    slot.hidden = !chief;
+    slot.innerHTML = chief ? `
+      <button class="btn-lane-chief ${chief.on ? 'current' : ''}" type="button" title="${escapeHtml(chief.title)}">
+        ${chief.icon}
+        <span class="btn-lane-home-label">Chief</span>
+      </button>` : '';
   }
 
   /**
@@ -405,6 +427,10 @@ class TerminalTabBar {
       }
       if (sectionEl) {
         if (this.onActivateSection) this.onActivateSection(sectionEl.dataset.key);
+        return;
+      }
+      if (e.target.closest('.btn-lane-chief')) {
+        if (this.onOpenChief) this.onOpenChief();
         return;
       }
       if (e.target.closest('.btn-lane-home')) {

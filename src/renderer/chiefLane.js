@@ -1,8 +1,9 @@
 /**
- * chiefLane — the Chief's row in the sidebar, and the terminal Chief of
- * servers without the conversation (lead-agent spec; chief-chat-screen T10).
+ * chiefLane — the Chief's row in the sidebar and its tab in the top bar, and
+ * the terminal Chief of servers without the conversation (lead-agent spec;
+ * chief-chat-screen T10, chief-tab-and-clear-context).
  *
- * The row opens the Chief on its remembered machine: a screen in the center
+ * Both open the Chief on its remembered machine: a screen in the center
  * (chief/chiefScreen.js), or a terminal on a Frame Server that cannot run the
  * conversation. The number on it is everything waiting on the user over all
  * machines; clicking it decides right there (chief/chiefPeek.js), also from
@@ -728,11 +729,25 @@ function chiefIsOpen(projectPath) {
   return !!id && id === chiefAt(projectPath, chiefChats.selected(projectPath));
 }
 
-/** What the center shows now (projectListUI, with its own rows). */
+/** What the center shows now (multiTerminalUI, and projectListUI with its own rows). */
 function setSurface(next) {
   surface = next;
   const projectPath = state.getProjectPath();
   if (projectPath && manager && chiefIsOpen(projectPath) !== lit) renderNav();
+}
+
+/** The Chief tab beside Home (terminalTabBar draws it), or null without a project. */
+function tabState() {
+  const projectPath = state.getProjectPath();
+  if (!projectPath || !manager) return null;
+  const m = chiefChats.machine(projectPath, chiefChats.selected(projectPath));
+  return { on: chiefIsOpen(projectPath), icon: CHIEF_ICON, title: `Chief on ${m.label}: ${chiefSummary(projectPath, m).text}` };
+}
+
+/** The Chief of the remembered machine. */
+function openSelected() {
+  const projectPath = state.getProjectPath();
+  return projectPath ? openChief(projectPath, chiefChats.selected(projectPath)) : null;
 }
 
 /** Show the Chief at `key` ('local' or a server key): its screen, or the terminal of a server without one. */
@@ -838,4 +853,4 @@ function init(multiTerminalUI) {
   require('./queueView').onChange(() => { for (const id of chiefs.keys()) renderQueueBar(id); });
 }
 
-module.exports = { init, handleStart, ensureServers, setSurface, openChief, openPending, pendingCount, onChange, startQueue, _chiefs: chiefs };
+module.exports = { init, handleStart, ensureServers, setSurface, tabState, openSelected, openChief, openPending, pendingCount, onChange, startQueue, _chiefs: chiefs };
