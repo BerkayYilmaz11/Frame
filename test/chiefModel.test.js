@@ -4,7 +4,8 @@
  * Pinned: terminals called by their on-screen names and linked in text, runs
  * of reading folded into one line, one line per decision (with its reason,
  * and why an approved one failed), Frame's notes in words, every kind of
- * waiting decision, and the two modes' table.
+ * waiting decision, the two modes' table, what was said before a clear as
+ * settled rows over its divider, and the start screen's line on the agents.
  */
 
 const { test } = require('node:test');
@@ -197,4 +198,50 @@ test('a machine whose server is away says so, and why nothing can be sent', () =
   assert.match(M.lockedText({ ...m, link: 'off' }), /Connect the server under Machines/);
   assert.equal(M.machineLine({ ...m, connected: true }).text, 'Working');
   assert.equal(M.lockedText({ ...m, connected: true }), null);
+});
+
+const before = (events) => M.clearedRows({ sessionId: 's', events }, { terminals: TERMS });
+
+test('what was said before a clear: settled, over a divider with its time, without what its process did afterwards', () => {
+  const payload = { text: 'deploy', name: '1st Terminal', workspaceName: 'sage' };
+  const events = [
+    ev('user', { text: 'Look around' }), ev('question', { requestId: 'q0', questions: [{ question: 'Which?' }] }), ev('stopped', { reason: 'host' }),
+    ev('user', { text: 'Go on' }), ev('permission', { requestId: 'r1', tool: 'Bash', input: { command: 'ls /etc' } }), ...tool('terminal_wait', { ids: ['t1'], seconds: 60 }),
+    decided({ action: 'terminal_send', target: 't1', verdict: 'cancelled', reason: 'The context was cleared.', payload }),
+    ev('host', { name: 'cleared', data: {} }),
+  ];
+  const late = [ev('text', { text: 'too late' }), ev('stopped', { reason: 'host' })];
+  for (const log of [events, [...events, ...late]]) { // as the window followed it, and as the log has it
+    const out = before(log);
+    assert.deepEqual(out.map((r) => [r.kind, r.text || r.label, r.detail]).filter(([kind]) => kind !== 'question'), [
+      ['user', 'Look around', undefined], ['notice', 'You stopped the Chief', undefined], ['user', 'Go on', undefined],
+      ['decision', 'Not answered: the Chief wanted to use Bash:', 'The context was cleared.'],
+      ['activity', 'Waited for sage · 1st Terminal', undefined],
+      ['decision', 'The message to sage · 1st Terminal was dropped', 'The context was cleared.'],
+      ['gap', 'Context cleared', undefined],
+    ]);
+    assert.equal(out.find((r) => r.kind === 'question').lines[0].answer, 'Not answered', 'that one the stop ended');
+    assert.equal(out.some((r) => r.running), false);
+    assert.equal(out.at(-1).at, '2026-12-20T10:00:00.000Z');
+  }
+  const open = before([ev('user', { text: 'Hi' }), ev('question', { requestId: 'q1', questions: [{ question: 'Which?' }] }), ev('host', { name: 'cleared', data: {} })]);
+  assert.equal(open[1].lines[0].answer, 'Not answered. The context was cleared.');
+});
+
+test('each earlier session ends in a divider of its own, and rows of two sessions never share a key', () => {
+  const log = [{ seq: 1, type: 'user', text: 'a' }];
+  const all = ['s1', 's2'].flatMap((sessionId) => M.clearedRows({ sessionId, events: log }));
+  assert.deepEqual(all.map((r) => [r.key, r.kind]), [['s1:1', 'user'], ['s1:cleared', 'gap'], ['s2:1', 'user'], ['s2:cleared', 'gap']]);
+});
+
+test('the start screen says what the agents do, and leaves plain shells out', () => {
+  const agents = (...statuses) => statuses.map((status) => ({ status, agent: 'claude' }));
+  const shell = { status: 'busy', agent: null };
+  assert.deepEqual([
+    M.agentsLine([...agents('ready'), shell]), M.agentsLine(agents('working', 'ready', 'busy')), M.agentsLine(agents('approval', 'ready')),
+    M.agentsLine(agents('approval', 'approval')), M.agentsLine(agents('working'), 2), M.agentsLine([shell]), M.agentsLine(undefined),
+  ], [
+    '1 agent ready, nothing waiting on you', '2 agents working, 1 ready, nothing waiting on you', '1 agent ready, 1 waiting on you',
+    '2 agents waiting on you', '1 agent working, 2 waiting on you', 'No agent is running here, nothing waiting on you', 'No agent is running here, nothing waiting on you',
+  ]);
 });

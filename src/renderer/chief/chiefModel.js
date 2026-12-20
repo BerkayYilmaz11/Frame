@@ -11,6 +11,7 @@
 
 const { isLastingOption, choiceRefusal } = require('../../shared/promptAnswer');
 const { toolDetail } = require('../chat/toolDetail');
+const { transcript } = require('../chat/chatTranscript');
 
 const MODES = Object.freeze({ GUIDED: 'user-guided', AUTO: 'full-auto' });
 /** Tools that act: each is a line of its own, or the line of the decision it needed. */
@@ -18,6 +19,7 @@ const ACTIONS = new Set(['terminal_send', 'terminal_answer', 'task_delegate', 'w
 /** How the CLI finds its tools; nothing the user asked about. */
 const HIDDEN_TOOLS = new Set(['ToolSearch']);
 const MAX_BODY = 4000;
+const CLEARED = 'The context was cleared.';
 const FAILED = new Set(['failed', 'refused', 'cancelled', 'unconfirmed']);
 
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -179,12 +181,16 @@ function decisionOf(item, d) {
  *   user · agent · activity (a run of reading) · action · decision · note ·
  *   queue (Start queue pressed) · question (settled) · notice · error · gap
  * What still waits on the user is not here: it is docked above the message
- * box. `gaps`: [{ after: seq, text }] dividers.
+ * box. `gaps`: [{ after: seq, text }] dividers. `cleared`: the context was
+ * cleared after the last item, which is why a request still open then has no
+ * answer.
  */
-function timeline(items, { terminals = [], gaps = [] } = {}) {
+function timeline(items, { terminals = [], gaps = [], cleared = false } = {}) {
   const rows = [];
   const told = new Map(); // a decision's key → why what was approved did not work, or ''
   const decisions = items.filter((i) => i.kind === 'host' && i.name === 'decision');
+  const lastStop = items.reduce((key, i) => (i.kind === 'notice' && i.what === 'stopped' ? i.key : key), 0);
+  const cutOff = (item) => cleared && item.key > lastStop;
   let run = [];
   const flush = () => { if (run.length) rows.push(activityRow(run, terminals)); run = []; };
   const left = [...gaps].sort((a, b) => a.after - b.after);
@@ -219,11 +225,11 @@ function timeline(items, { terminals = [], gaps = [] } = {}) {
       if (item.live) continue;
       const detail = toolDetail(item.input);
       const verdict = item.allow === true ? 'yes' : item.allow === false ? 'no' : 'off';
-      rows.push({ key: item.key, kind: 'decision', at: item.at, verdict, text: `${{ yes: 'You let the Chief use', no: 'You did not let the Chief use', off: 'Not answered: the Chief wanted to use' }[verdict]} ${item.tool}${detail ? ':' : ''}`, ...(detail ? { quote: detail } : {}) });
+      rows.push({ key: item.key, kind: 'decision', at: item.at, verdict, text: `${{ yes: 'You let the Chief use', no: 'You did not let the Chief use', off: 'Not answered: the Chief wanted to use' }[verdict]} ${item.tool}${detail ? ':' : ''}`, ...(detail ? { quote: detail } : {}), ...(verdict === 'off' && cutOff(item) ? { detail: CLEARED } : {}) });
     } else if (item.kind === 'question') {
       if (item.live) continue;
       const answers = obj(item.answers);
-      const lines = item.questions.map((q) => ({ question: q.question, answer: item.answers === undefined ? 'Not answered' : [].concat(answers[q.question] || 'Skipped').join(', ') }));
+      const lines = item.questions.map((q) => ({ question: q.question, answer: item.answers === undefined ? (cutOff(item) ? `Not answered. ${CLEARED}` : 'Not answered') : [].concat(answers[q.question] || 'Skipped').join(', ') }));
       rows.push({ key: item.key, kind: 'question', lines });
     } else if (item.kind === 'notice') {
       if (item.what === 'stopped' && item.reason === 'host') rows.push({ key: item.key, kind: 'notice', text: 'You stopped the Chief' });
@@ -233,6 +239,22 @@ function timeline(items, { terminals = [], gaps = [] } = {}) {
   flush();
   for (const g of left) rows.push({ key: `gap-${g.after}`, kind: 'gap', text: g.text });
   return rows;
+}
+
+/**
+ * What was said before the context was cleared: one earlier session
+ * (chiefChats' `earlier`) as rows, ended by its divider. That session is over,
+ * so nothing in it is live or running, and what its process still did after
+ * the clear is left out. Event numbers start again in every session: the keys
+ * say which one.
+ */
+function clearedRows({ sessionId, events }, { terminals = [] } = {}) {
+  const last = events.reduce((n, e) => Math.max(n, e.seq || 0), 0);
+  const { items } = transcript([...events, { seq: last + 1, type: 'stopped', reason: 'cleared' }], { opening: true });
+  const clear = items.find((i) => i.kind === 'host' && i.name === 'cleared');
+  const rows = timeline(clear ? items.filter((i) => i.key < clear.key) : items, { terminals, cleared: !!clear });
+  rows.push({ key: 'cleared', kind: 'gap', text: 'Context cleared', ...(clear && clear.at ? { at: clear.at } : {}) });
+  return rows.map((row) => ({ ...row, key: `${sessionId}:${row.key}` }));
 }
 
 // ─── a waiting decision ─────────────────────────────────────
@@ -361,6 +383,23 @@ function agentGroups(rows) {
   return GROUPS.map(([key, label]) => ({ key, label, agents: (rows || []).filter((r) => group(r) === key) })).filter((g) => g.agents.length);
 }
 
+/**
+ * The agents in a line, for a Chief nobody has talked to yet: "2 agents
+ * working, 1 ready, nothing waiting on you". `rows` as agentGroups takes
+ * them; plain shells are left out. `waiting`: cards of the Chief's own.
+ */
+function agentsLine(rows, waiting = 0) {
+  const agents = (rows || []).filter((r) => r.agent);
+  const count = (...statuses) => agents.filter((r) => statuses.includes(r.status)).length;
+  const stuck = count('approval');
+  const parts = [[count('working', 'busy'), 'working'], [agents.length - stuck - count('working', 'busy'), 'ready']].filter(([n]) => n)
+    .map(([n, what], i) => (i ? `${n} ${what}` : `${n} ${n === 1 ? 'agent' : 'agents'} ${what}`));
+  const onYou = stuck + waiting;
+  if (!agents.length) parts.push('No agent is running here');
+  else if (!parts.length && !waiting) return `${stuck} ${stuck === 1 ? 'agent' : 'agents'} waiting on you`;
+  return [...parts, onYou ? `${onYou} waiting on you` : 'nothing waiting on you'].join(', ');
+}
+
 /** One machine's part of the queue (queueView's payload): what is not done, and how many may run at once. */
 function queueOf(payload, { projectPath, serverKey = null }) {
   const q = obj(payload);
@@ -372,6 +411,6 @@ function queueOf(payload, { projectPath, serverKey = null }) {
 }
 
 module.exports = {
-  MODES, GROUPS, terminalLabel, targetLabel, linkTerminals, toolLine, noteLines, decisionLine, timeline, decision,
-  answerOptions, answerButton, waitingOn, matrix, modeName, statusLine, machineLine, lockedText, agentGroups, queueOf,
+  MODES, GROUPS, terminalLabel, targetLabel, linkTerminals, toolLine, noteLines, decisionLine, timeline, clearedRows, decision,
+  answerOptions, answerButton, waitingOn, matrix, modeName, statusLine, machineLine, lockedText, agentGroups, agentsLine, queueOf,
 };

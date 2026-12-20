@@ -13,3 +13,11 @@ _Captured: 2026-12-20 · 5 file change(s)_
 _Captured: 2026-12-20 · 2 file change(s)_
 
 ---
+
+## T03 — Earlier messages and the live line as plain data
+
+Added `clearedRows` and `agentsLine` to `chiefModel.js`. Nothing in an earlier session is live or running, what its process did after the clear is left out, and its row keys carry the session id. A permission or question of the CLI that the clear cut off says "The context was cleared.", one that a Stop ended does not.
+
+_Captured: 2026-12-20 · 2 file change(s)_
+
+---
