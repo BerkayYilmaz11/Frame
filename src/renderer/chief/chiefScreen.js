@@ -232,7 +232,13 @@ function drawRow(row) {
       node.append(icon(Check), body);
       return node;
     }
-    case 'gap': { const node = el('div', 'chief-divider'); node.append(el('span', null, row.text)); return node; }
+    case 'gap': {
+      const node = el('div', 'chief-divider');
+      const text = el('span', null, row.text);
+      if (row.at) text.append(' ', time(row.at, { day: true }));
+      node.append(text);
+      return node;
+    }
     default: return null; // the user's and the Chief's words, notices and errors: the chat view's own
   }
 }
@@ -247,10 +253,13 @@ function lineNode(className, mark, { text, quote, detail }) {
   return node;
 }
 
-function time(at) {
-  const node = el('time', null, new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+/** The time of day; `day`: with the date when that was another day. */
+function time(at, { day = false } = {}) {
+  const when = new Date(at);
+  const date = day && when.toDateString() !== new Date().toDateString() ? { month: 'short', day: 'numeric' } : {};
+  const node = el('time', null, when.toLocaleString([], { ...date, hour: '2-digit', minute: '2-digit' }));
   node.dateTime = at;
-  node.title = new Date(at).toLocaleString();
+  node.title = when.toLocaleString();
   return node;
 }
 
@@ -278,10 +287,12 @@ function activityNode(row) {
   return node;
 }
 
+/** What the screen shows of a conversation: what was said before each clear of the context, then what the Chief knows. */
 function rowsOf(items) {
   const list = terminals();
   const m = current();
   const rows = M.timeline(items, { terminals: list, gaps: m && m.gap !== null ? [{ after: m.gap, text: 'While you were away' }] : [] });
+  if (m) rows.unshift(...m.earlier.flatMap((session) => M.clearedRows(session, { terminals: list })));
   if (m && m.truncated) rows.unshift({ key: 'cut', kind: 'gap', text: 'Earlier messages are not shown' });
   running = rows.some((r) => (r.kind === 'activity' && r.running) || (r.kind === 'action' && r.state === 'running'));
   // An agent's text is redrawn when the terminals it names change.
@@ -393,7 +404,7 @@ function onChats({ projectPath, key, what, event }) {
   if (shown && key === shown.key && view) {
     const m = current();
     if (what === 'event' && view.sessionId === event.sessionId) view.addEvent(event);
-    else if (what === 'event') { load(m); view.sessionId = event.sessionId; } // a new conversation began
+    else if (what === 'event') { load(m); view.sessionId = event.sessionId; } // a new session began
     else if (what === 'opened' || (what === 'state' && m.state.sessionId && view.sessionId !== m.state.sessionId) || (what === 'state' && !m.state.sessionId && m.state.status === 'none')) load(m);
     if (what !== 'event') drawState();
   }

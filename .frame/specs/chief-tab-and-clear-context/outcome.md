@@ -21,3 +21,11 @@ Added `clearedRows` and `agentsLine` to `chiefModel.js`. Nothing in an earlier s
 _Captured: 2026-12-20 · 2 file change(s)_
 
 ---
+
+## T04 — Draw what was said before a clear
+
+`chiefScreen.js` draws `chiefModel.clearedRows` of every earlier session above the current conversation; the "Earlier messages are not shown" line stays at the very top. The divider carries the time of the clear, with the date on another day. After a clear the conversation is not blank, so the start screen does not come back. Not seen in a running window: this host has no display.
+
+_Captured: 2026-12-20 · 2 file change(s)_
+
+---

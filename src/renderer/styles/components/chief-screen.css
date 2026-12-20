@@ -660,6 +660,11 @@ button.chief-activity-head:hover {
   background: var(--border-default);
 }
 
+.chief-divider time {
+  margin-left: 4px;
+  font-size: 11.5px;
+}
+
 /* ─── What waits on the user, one card at a time ───────────── */
 
 .chief-dock-head {
