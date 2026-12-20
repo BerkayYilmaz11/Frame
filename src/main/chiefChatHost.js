@@ -15,13 +15,16 @@
  *
  * chief-chats.json keeps which session a project's conversation is; its
  * events are in the session layer's own log, with the decisions among them.
+ * Clearing the context begins a new session with the next message. The one
+ * before it stays in the list (`earlier`), so a window can still show what was
+ * said; the Chief gets none of it (chief-tab-and-clear-context).
  */
 
 const crypto = require('crypto');
 const core = require('../shared/chiefChat');
 const fsSafe = require('./fsSafe');
 
-const FRESH_REASON = 'A new conversation was started.';
+const CLEAR_REASON = 'The context was cleared.';
 const CLOSE_REASON = 'Frame closed.';
 
 /**
@@ -55,6 +58,7 @@ function createChiefChatHost({ machine, sessions, lead, storeFile, emit, logger 
         startedAt: chat.startedAt || null,
         roleKey: chat.roleKey || null,
         held: chat.held || [],
+        earlier: chat.earlier || [], // sessions before each clear, oldest first
         starting: false,
         stopWanted: false,  // Stop was pressed while it was starting
         paused: true,       // until the user writes in this run
@@ -68,7 +72,7 @@ function createChiefChatHost({ machine, sessions, lead, storeFile, emit, logger 
   }
 
   function save(room) {
-    store = core.withChat(store, room.projectPath, { sessionId: room.sessionId, startedAt: room.startedAt, roleKey: room.roleKey, held: room.held });
+    store = core.withChat(store, room.projectPath, { sessionId: room.sessionId, startedAt: room.startedAt, roleKey: room.roleKey, held: room.held, earlier: room.earlier });
     try {
       fsSafe.writeFileAtomic(storeFile, `${JSON.stringify(store, null, 2)}\n`);
     } catch (e) {
@@ -169,7 +173,7 @@ function createChiefChatHost({ machine, sessions, lead, storeFile, emit, logger 
 
   const unsubscribe = sessions.subscribe(core.HOST, (event) => {
     const room = roomOfEvent(event);
-    if (!room) return; // an earlier conversation, ended by a new one
+    if (!room) return; // one from before the context was cleared
     switch (event.type) {
       case 'user':
         room.error = null;
@@ -240,8 +244,8 @@ function createChiefChatHost({ machine, sessions, lead, storeFile, emit, logger 
   /** Everything a window needs to draw the conversation. */
   function open(projectPath) {
     const room = roomOf(projectPath);
-    const { events, truncated } = core.trimEvents(sessionOf(room) ? sessions.events(room.sessionId) : []);
-    return { ...summary(projectPath), events, truncated };
+    const earlier = room.earlier.filter((id) => sessions.get(id)).map((sessionId) => ({ sessionId, read: () => sessions.events(sessionId) }));
+    return { ...summary(projectPath), ...core.trimChain(sessionOf(room) ? sessions.events(room.sessionId) : [], earlier) };
   }
 
   function state(projectPath) {
@@ -343,13 +347,23 @@ function createChiefChatHost({ machine, sessions, lead, storeFile, emit, logger 
     return r;
   }
 
-  /** Put this conversation away: the next message starts a new one. The old log stays with the session layer until it expires. */
+  /**
+   * Clear the context: the next message starts a new session, which knows
+   * nothing of this one. Its log ends with `cleared` and stays readable until
+   * the session layer drops it; cards that waited are cancelled first, so
+   * their lines come before it. What the user wrote and has not gone out stays.
+   * (Called `fresh` since servers already installed know it by that name.)
+   */
   async function fresh(projectPath) {
     const room = roomOf(projectPath);
     if (room.starting) return fail('starting', 'The Chief is just starting. Try again in a moment.');
     room.paused = true;
-    unregister(room, FRESH_REASON);
+    unregister(room, CLEAR_REASON);
     const { sessionId } = room;
+    if (sessionOf(room)) {
+      sessions.annotate(sessionId, 'cleared', {});
+      room.earlier = [...room.earlier.filter((id) => sessions.get(id)), sessionId];
+    }
     Object.assign(room, { sessionId: null, startedAt: null, roleKey: null, error: null });
     room.requests.clear();
     save(room);

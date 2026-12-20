@@ -79,6 +79,27 @@ function trimEvents(events, max = MAX_EVENTS) {
   return { events: all.slice(-max).map(trimEvent), truncated: all.length > max };
 }
 
+/**
+ * The conversation with what was said before its context was cleared: `max`
+ * events over all of it, the newest first. `earlier` is [{ sessionId, read() }],
+ * oldest first; a log the budget does not reach is not read.
+ * → { events, truncated, earlier: [{ sessionId, events }], earlierCut }
+ */
+function trimChain(events, earlier = [], max = MAX_EVENTS) {
+  const now = trimEvents(events, max);
+  const before = [];
+  let left = max - now.events.length;
+  let cutOff = false;
+  for (const session of [...earlier].reverse()) {
+    if (cutOff || left <= 0) { cutOff = true; break; }
+    const part = trimEvents(session.read(), left);
+    left -= part.events.length;
+    cutOff = part.truncated;
+    if (part.events.length) before.unshift({ sessionId: session.sessionId, events: part.events });
+  }
+  return { ...now, earlier: before, earlierCut: cutOff };
+}
+
 // ─── the role text (T3) ─────────────────────────────────────
 
 function roleKey(role) {
@@ -96,7 +117,9 @@ function prefaceFor(knownKey, role) {
 
 // ─── the store ──────────────────────────────────────────────
 //
-// { version: 1, chats: { [projectPath]: { sessionId, startedAt, roleKey, held? } } }
+// { version: 1, chats: { [projectPath]: { sessionId, startedAt, roleKey, held?, earlier? } } }
+// `earlier`: the sessions before each time the context was cleared, oldest
+// first. Their messages stay in the session layer's logs.
 
 function normalizeChat(value) {
   const c = obj(value);
@@ -104,8 +127,9 @@ function normalizeChat(value) {
     .filter((m) => str(m.id) && str(m.text))
     .map((m) => ({ id: m.id, text: m.text, at: str(m.at), ...(str(m.origin) ? { origin: m.origin } : {}) }));
   const sessionId = str(c.sessionId) || null;
-  if (!sessionId && !held.length) return null;
-  return { sessionId, startedAt: str(c.startedAt) || null, roleKey: str(c.roleKey) || null, ...(held.length ? { held } : {}) };
+  const earlier = [...new Set((Array.isArray(c.earlier) ? c.earlier : []).filter((id) => str(id) && id !== sessionId))];
+  if (!sessionId && !held.length && !earlier.length) return null;
+  return { sessionId, startedAt: str(c.startedAt) || null, roleKey: str(c.roleKey) || null, ...(held.length ? { held } : {}), ...(earlier.length ? { earlier } : {}) };
 }
 
 function normalizeStore(data) {
@@ -157,4 +181,4 @@ async function callChief(host, request) {
   }
 }
 
-module.exports = { HOST, METHODS, callChief, POLICY, MAX_MESSAGE, MAX_RESULT, MAX_EVENTS, chiefIdFor, hold, takeBack, drain, trimEvent, trimEvents, roleKey, prefaceFor, normalizeStore, withChat };
+module.exports = { HOST, METHODS, callChief, POLICY, MAX_MESSAGE, MAX_RESULT, MAX_EVENTS, chiefIdFor, hold, takeBack, drain, trimEvent, trimEvents, trimChain, roleKey, prefaceFor, normalizeStore, withChat };

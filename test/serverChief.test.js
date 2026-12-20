@@ -146,6 +146,26 @@ test('a restarted server has the conversation, and the next message continues it
   assert.match(second.events('text').at(-1).text, /hello/, 'the same session');
 });
 
+test('a cleared context on a server: what was said is there for any desktop, also after its restart', async () => {
+  const P = project();
+  const first = server(P);
+  await first.methods['chief.send']({ projectPath: P, text: 'hello' });
+  await until(() => first.events('turn_end').length === 1, 'the first turn');
+  assert.deepEqual(await first.methods['chief.fresh']({ projectPath: P }), { ok: true });
+  assert.equal(first.events('host').at(-1).name, 'cleared');
+  first.stop();
+
+  const second = server(P);
+  const open = await second.methods['chief.open']({ projectPath: P });
+  assert.deepEqual([open.state.status, open.events, open.earlier.length], ['none', [], 1]);
+  assert.ok(open.earlier[0].events.some((e) => e.type === 'text' && e.text === 'echo: hello'));
+  for (const [n, text] of ['after', 'history'].entries()) {
+    await second.methods['chief.send']({ projectPath: P, text });
+    await until(() => second.events('turn_end').length === n + 1, text);
+  }
+  assert.equal(second.events('text').at(-1).text, 'after', 'it knows nothing of what came before');
+});
+
 test('the queue shows nothing of the last run as running once the Chief works', async () => {
   const P = project();
   const queueStore = require('../src/main/queueStore');
