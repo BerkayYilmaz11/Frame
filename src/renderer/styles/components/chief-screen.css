@@ -973,9 +973,11 @@ button.chief-activity-head:hover {
   color: var(--text-primary);
 }
 
-.chief-start-rules {
-  padding-top: 12px;
-  border-top: 1px solid var(--border-default);
+.chief-start-live {
+  margin: 0;
+  padding: 0 12px;
+  color: var(--text-tertiary);
+  font-size: 12px;
 }
 
 @media (prefers-reduced-motion: reduce) {

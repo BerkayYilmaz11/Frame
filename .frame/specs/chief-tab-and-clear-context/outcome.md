@@ -37,3 +37,11 @@ Replaced "New conversation" in `chiefScreen.js` with "Clear context" and its con
 _Captured: 2026-12-20 · 2 file change(s)_
 
 ---
+
+## T06 — Rebuild the start screen
+
+The start screen in `chiefScreen.js` is the introduction, the questions and `chiefModel.agentsLine`, redrawn whenever a terminal of the Chief's machine changes. The mode table with its switch stays in the mode panel alone; the start screen's own styles for it are gone. Not seen in a running window: this host has no display.
+
+_Captured: 2026-12-20 · 2 file change(s)_
+
+---

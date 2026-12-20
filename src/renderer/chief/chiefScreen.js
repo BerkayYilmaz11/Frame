@@ -133,13 +133,13 @@ function matrixTable(mode) {
 }
 
 /** The one place the mode changes: an explicit button under what each mode does. */
-function switchRow(m, primary) {
+function switchRow(m) {
   const auto = m.mode === M.MODES.AUTO;
   const n = chats.waiting(m);
   const row = el('div', 'chief-switch');
   const here = m.serverKey ? `Only for ${m.label}.` : 'Only for this Mac.';
   const rest = auto ? ' Every step waits for your yes again.' : n ? ` The ${n} waiting now ${n === 1 ? 'stays' : 'stay'} with you.` : ' You can switch back at any time.';
-  const b = button(`chief-btn${primary ? ' primary' : ''}`, auto ? 'Switch to user-guided' : 'Switch to full auto', async () => {
+  const b = button('chief-btn primary', auto ? 'Switch to user-guided' : 'Switch to full auto', async () => {
     b.disabled = true;
     const r = await chats.settings(shown.projectPath, shown.key, { mode: auto ? M.MODES.GUIDED : M.MODES.AUTO });
     if (r.ok === false) { view.setNotice(r.message); b.disabled = false; return; }
@@ -153,7 +153,7 @@ function modePanel(m) {
   const pop = el('div', 'chief-pop chief-pop-mode');
   pop.setAttribute('role', 'dialog');
   pop.setAttribute('aria-label', 'What the Chief may do');
-  pop.append(matrixTable(m.mode), switchRow(m, true));
+  pop.append(matrixTable(m.mode), switchRow(m));
   return pop;
 }
 
@@ -359,7 +359,7 @@ function drawState() {
 
 const drawDock = () => { if (deck && shown) deck.draw(idOf(shown)); };
 
-/** Before the first message: what the Chief is for, something to ask, what it may do. */
+/** Nothing said yet: what the Chief is for, something to ask, and what the agents do now. */
 function drawStart(m) {
   if (!host.classList.contains('is-blank')) return;
   if (!m.connected) { // not read yet: whether there is a conversation is not known
@@ -379,10 +379,15 @@ function drawStart(m) {
     b.append(icon(CornerDownRight, 13), el('span', null, idea));
     ideas.append(b);
   }
-  const rules = el('div', 'chief-start-rules');
-  rules.append(matrixTable(m.mode), switchRow(m, false));
-  after.replaceChildren(ideas, rules);
+  after.replaceChildren(ideas, el('p', 'chief-start-live'));
+  drawLive();
   view.redraw();
+}
+
+/** The start screen's line on the agents follows them while it is on screen. */
+function drawLive() {
+  const line = after && after.querySelector('.chief-start-live');
+  if (line) line.textContent = M.agentsLine(terminals(), chats.waiting(current()));
 }
 
 // ─── the panel ──────────────────────────────────────────────
@@ -421,6 +426,7 @@ function onChats({ projectPath, key, what, event }) {
 function onTerminals() {
   if (!panel || !panel.classList.contains('visible') || !view) return;
   rail.draw();
+  drawLive();
   const stuck = bar.querySelector('.chief-rail-btn .chief-count');
   if (Number(stuck ? stuck.textContent : 0) !== rail.agentsWaiting()) drawBar();
   const now = terminals().map((t) => `${t.id}:${t.workspaceName}:${t.name}`).join('|');
