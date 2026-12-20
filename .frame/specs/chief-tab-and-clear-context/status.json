@@ -1,10 +1,22 @@
 {
   "slug": "chief-tab-and-clear-context",
   "title": "Chief tab and clear context",
-  "phase": "specified",
-  "generated_task_ids": [],
-  "ai_tool": "claude",
+  "phase": "tasks_generated",
+  "generated_task_ids": [
+    "task-spec-chief-tab-and-clear-context-T01",
+    "task-spec-chief-tab-and-clear-context-T02",
+    "task-spec-chief-tab-and-clear-context-T03",
+    "task-spec-chief-tab-and-clear-context-T04",
+    "task-spec-chief-tab-and-clear-context-T05",
+    "task-spec-chief-tab-and-clear-context-T06",
+    "task-spec-chief-tab-and-clear-context-T07",
+    "task-spec-chief-tab-and-clear-context-T08",
+    "task-spec-chief-tab-and-clear-context-T09"
+  ],
+  "ai_tool": "claude-code",
   "created_at": "2026-12-20T11:43:23.716Z",
-  "updated_at": "2026-12-20T11:43:23.716Z",
-  "last_phase_at": "2026-12-20T11:43:23.716Z"
+  "updated_at": "2026-12-20T12:14:09.349Z",
+  "last_phase_at": "2026-12-20T12:08:25.505Z",
+  "implement_mode": "autonomous",
+  "flow_mode": "full-auto"
 }
