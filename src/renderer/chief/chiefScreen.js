@@ -11,7 +11,7 @@
  * process. A draft is kept per project and machine while Frame runs.
  */
 
-const { Shield, PanelRight, ChevronDown, ChevronRight, Ellipsis, Plus, Bell, BellOff, Check, X, CornerDownRight, ListOrdered, CircleAlert } = require('lucide');
+const { Shield, PanelRight, ChevronDown, ChevronRight, Ellipsis, Eraser, Bell, BellOff, Check, X, CornerDownRight, ListOrdered, CircleAlert } = require('lucide');
 const state = require('../state');
 const laneStatus = require('../laneStatus');
 const { createChatView } = require('../chat/chatView');
@@ -31,7 +31,7 @@ let host = null;       // the conversation's column
 let view = null;       // chatView of `shown`
 let shown = null;      // { projectPath, key } on screen
 let after = null;      // the start state's second half, under the message box
-let menu = null;       // 'mode' | 'more' | 'fresh' | null
+let menu = null;       // 'mode' | 'more' | 'clear' | null
 let running = false;   // a tool line already says what the Chief is doing
 const drafts = new Map(); // projectPath#key → text
 const unfolded = new Set(); // keys of the tool runs the user opened
@@ -95,12 +95,12 @@ function drawBar() {
   if (menu === 'mode') modeWrap.append(modePanel(m));
 
   const moreWrap = el('div', 'chief-menu-wrap');
-  const more = iconButton(Ellipsis, 'More', () => setMenu(menu === 'more' || menu === 'fresh' ? null : 'more'));
+  const more = iconButton(Ellipsis, 'More', () => setMenu(menu === 'more' || menu === 'clear' ? null : 'more'));
   more.dataset.id = 'more';
   more.setAttribute('aria-haspopup', 'menu');
-  more.setAttribute('aria-expanded', String(menu === 'more' || menu === 'fresh'));
+  more.setAttribute('aria-expanded', String(menu === 'more' || menu === 'clear'));
   moreWrap.append(more);
-  if (menu === 'more' || menu === 'fresh') moreWrap.append(morePanel(m));
+  if (menu === 'more' || menu === 'clear') moreWrap.append(morePanel(m));
   const side = button('chief-rail-btn', null, () => { railOpen = !railOpen; drawBar(); });
   side.dataset.id = 'rail';
   side.setAttribute('aria-expanded', String(railOpen));
@@ -160,37 +160,43 @@ function modePanel(m) {
 function morePanel(m) {
   const pop = el('div', 'chief-pop chief-pop-more');
   pop.setAttribute('role', 'menu');
-  if (menu === 'fresh') {
+  if (menu === 'clear') {
     pop.setAttribute('role', 'dialog');
-    pop.append(el('p', null, 'Start a new conversation? This one is put away and cannot be opened again. The agents keep working.'));
+    pop.setAttribute('aria-label', 'Clear context');
+    const says = m.keeps
+      ? 'The Chief forgets this conversation. Its messages stay on screen.'
+      : `The Chief forgets this conversation, and its messages leave the screen. Update Frame Server on ${m.label} to keep them.`;
+    pop.append(el('p', null, says), el('p', null, 'Cards waiting on you are cancelled. The agents and the queue keep going.'));
     const row = el('div', 'chief-pop-actions');
-    const yes = button('chief-btn primary', 'New conversation', async () => {
+    const yes = button('chief-btn primary', 'Clear context', async () => {
       yes.disabled = true;
       const r = await call('fresh');
       setMenu(null);
       if (!r.ok) view.setNotice(r.message || 'That did not work. Try again.');
       else view.focus();
     });
-    row.append(yes, button('chief-btn', 'Keep this one', () => setMenu(null)));
+    row.append(yes, button('chief-btn', 'Cancel', () => setMenu(null)));
     pop.append(row);
     return pop;
   }
-  const fresh = button('chief-pop-item', null, () => setMenu('fresh'));
-  fresh.setAttribute('role', 'menuitem');
-  fresh.disabled = !m.state.sessionId;
-  fresh.append(icon(Plus), el('span', null, 'New conversation'));
+  const clear = button('chief-pop-item', null, () => setMenu('clear'));
+  clear.setAttribute('role', 'menuitem');
+  clear.disabled = !m.state.sessionId;
+  clear.append(icon(Eraser), el('span', null, 'Clear context'));
   const notes = button('chief-pop-item', null, () => chats.settings(shown.projectPath, shown.key, { notes: !m.notes }));
   notes.setAttribute('role', 'menuitemcheckbox');
   notes.setAttribute('aria-checked', String(m.notes));
-  notes.append(icon(m.notes ? Bell : BellOff), el('span', null, 'Tell it when agents finish or wait'), el('small', null, m.notes ? 'On' : 'Off'));
-  pop.append(fresh, notes);
+  const what = el('span', 'chief-pop-what', 'Let the Chief know when an agent finishes or needs you');
+  what.append(el('span', 'chief-pop-hint', 'Off: it only looks when you ask'));
+  notes.append(icon(m.notes ? Bell : BellOff), what, el('small', null, m.notes ? 'On' : 'Off'));
+  pop.append(clear, notes);
   return pop;
 }
 
 function setMenu(next) {
   menu = next;
   drawBar();
-  if (next === 'fresh') { const b = bar.querySelector('.chief-pop .primary'); if (b) b.focus(); }
+  if (next === 'clear') { const b = bar.querySelector('.chief-pop .primary'); if (b) b.focus(); }
 }
 
 /** Another machine's Chief: the screen changes to it; one in a terminal opens there. */

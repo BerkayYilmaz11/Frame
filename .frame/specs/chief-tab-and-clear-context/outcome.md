@@ -29,3 +29,11 @@ _Captured: 2026-12-20 · 2 file change(s)_
 _Captured: 2026-12-20 · 2 file change(s)_
 
 ---
+
+## T05 — Reword the ⋯ menu
+
+Replaced "New conversation" in `chiefScreen.js` with "Clear context" and its confirmation, and reworded the notes setting with a line on what off means. For a server on an older version (`keeps` false) the confirmation says the messages leave the screen and that updating Frame Server keeps them. Not seen in a running window: this host has no display.
+
+_Captured: 2026-12-20 · 2 file change(s)_
+
+---
