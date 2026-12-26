@@ -17008,59 +17008,74 @@
         "decisionCard",
         "chiefRail",
         "chiefDom",
+        "../shared/chiefKind",
         "chiefLane",
         "queueView"
       ],
       "functions": {
+        "switchTo": {
+          "line": 62,
+          "params": [
+            "kind"
+          ],
+          "purpose": "Ask the Chief on screen to continue as `kind`. A refusal shows its sentence; a wait shows in the line above the message box."
+        },
         "drawBar": {
-          "line": 53
+          "line": 82
         },
         "matrixTable": {
-          "line": 118,
+          "line": 147,
           "params": [
             "mode"
           ]
         },
         "switchRow": {
-          "line": 136,
+          "line": 165,
           "params": [
             "m"
           ],
           "purpose": "The one place the mode changes: an explicit button under what each mode does."
         },
         "modePanel": {
-          "line": 152,
+          "line": 181,
           "params": [
             "m"
           ]
         },
         "morePanel": {
-          "line": 160,
+          "line": 189,
           "params": [
             "m"
           ]
         },
+        "kindItem": {
+          "line": 226,
+          "params": [
+            "m"
+          ],
+          "purpose": "Where this Chief runs: move it to a terminal, or bring it back."
+        },
         "setMenu": {
-          "line": 196,
+          "line": 239,
           "params": [
             "next"
           ]
         },
         "pick": {
-          "line": 203,
+          "line": 246,
           "params": [
             "m"
           ],
           "purpose": "Another machine's Chief: the screen changes to it; one in a terminal opens there."
         },
         "drawRow": {
-          "line": 213,
+          "line": 256,
           "params": [
             "row"
           ]
         },
         "lineNode": {
-          "line": 252,
+          "line": 301,
           "params": [
             "className",
             "mark",
@@ -17070,7 +17085,7 @@
           ]
         },
         "time": {
-          "line": 263,
+          "line": 312,
           "params": [
             "at",
             "{ day = false } = {}"
@@ -17078,48 +17093,52 @@
           "purpose": "The time of day; `day`: with the date when that was another day."
         },
         "activityNode": {
-          "line": 273,
+          "line": 322,
           "params": [
             "row"
           ],
           "purpose": "A run of reading: one line, its steps on a click. Open runs stay open while the line grows."
         },
         "rowsOf": {
-          "line": 297,
+          "line": 346,
           "params": [
             "items"
           ],
           "purpose": "What the screen shows of a conversation: what was said before each clear of the context, then what the Chief knows."
         },
         "build": {
-          "line": 308
+          "line": 357
         },
         "load": {
-          "line": 340,
+          "line": 392,
           "params": [
             "m"
           ],
           "purpose": "The whole conversation as it is now."
         },
         "drawState": {
-          "line": 345
+          "line": 397
+        },
+        "drawKind": {
+          "line": 416,
+          "purpose": "The line above the message box while the Chief is not simply a"
         },
         "drawStart": {
-          "line": 363,
+          "line": 441,
           "params": [
             "m"
           ],
           "purpose": "Nothing said yet: what the Chief is for, something to ask, and what the agents do now."
         },
         "drawLive": {
-          "line": 388,
+          "line": 466,
           "purpose": "The start screen's line on the agents follows them while it is on screen."
         },
         "draw": {
-          "line": 395
+          "line": 473
         },
         "onChats": {
-          "line": 412,
+          "line": 490,
           "params": [
             "{ projectPath",
             "key",
@@ -17128,30 +17147,30 @@
           ]
         },
         "onTerminals": {
-          "line": 426,
+          "line": 504,
           "purpose": "A terminal changed: the side list follows, and the names in the conversation when one opened, closed or was renamed."
         },
         "init": {
-          "line": 439
+          "line": 517
         },
         "show": {
-          "line": 466,
+          "line": 544,
           "purpose": "multiTerminalUI's contract for a panel: the element carries `.visible` while it is on screen."
         },
         "hide": {
-          "line": 476
+          "line": 554
         },
         "openHere": {
-          "line": 48,
+          "line": 57,
           "params": [
             "id"
           ]
         },
         "drawDock": {
-          "line": 360
+          "line": 438
         }
       },
-      "sizeBytes": 22670,
+      "sizeBytes": 26726,
       "extraction": {
         "status": "parsed"
       },
@@ -17159,14 +17178,17 @@
         "description": "21d9ee42f2af79f0",
         "purposes": {
           "activityNode": "eeddebf15fd6a2ad",
+          "drawKind": "f686e889fcca0328",
           "drawLive": "67e75c42066336b1",
           "drawStart": "ca8e35d73100c7c8",
+          "kindItem": "2573e9d79fcdeda0",
           "load": "3911c99aa039317b",
           "onTerminals": "348816a374f2a65d",
           "pick": "2366bd57bd89372b",
           "rowsOf": "71abbed7dc1686fc",
           "show": "9944593915745f9b",
           "switchRow": "737db9c71d32db9c",
+          "switchTo": "e76fdede52e619f0",
           "time": "df28b6f2bef7253d"
         }
       }
@@ -30420,7 +30442,7 @@
       "exports": [],
       "depends": [],
       "functions": {},
-      "sizeBytes": 23331,
+      "sizeBytes": 24267,
       "extraction": {
         "status": "unsupported",
         "reason": "no-extractor"
@@ -57279,6 +57301,6 @@
       "truncated": false,
       "samples": []
     },
-    "revision": "f4a367a058e8e823357ecdd34ada3201b67fc782d23f0b0037e181ce6c89d472"
+    "revision": "8e65fcbb8ccebcfdc61c7621af7dd5cae6d3f503d0008c520e2a2484a342040a"
   }
 }

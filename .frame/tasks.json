@@ -11975,13 +11975,13 @@
       "title": "Add \"Continue in a terminal\" to the ⋯ menu of `src/renderer/chief/chiefScreen.js` with the `/remote-control` hint, the line shown while a switch waits, and the state of a Chief that runs in a terminal (conversation read-only, \"Open the terminal\", \"Back to the conversation\"), styled in `src/renderer/styles/components/chief-screen.css`",
       "description": "",
       "source": "spec:chief-kind-switch:T09",
-      "status": "pending",
+      "status": "completed",
       "priority": "medium",
       "category": "feature",
       "context": "From spec: chief-kind-switch",
       "createdAt": "2026-12-26T09:19:40.734Z",
-      "updatedAt": "2026-12-26T09:19:40.734Z",
-      "completedAt": null
+      "updatedAt": "2026-12-26T10:21:51.319Z",
+      "completedAt": "2026-12-26T10:21:51.319Z"
     },
     {
       "id": "task-spec-chief-kind-switch-T10",
@@ -12010,7 +12010,7 @@
       "completedAt": null
     }
   ],
-  "lastUpdated": "2026-12-26T10:18:35.167Z",
+  "lastUpdated": "2026-12-26T10:21:51.416Z",
   "metadata": {
     "totalCreated": 935
   }

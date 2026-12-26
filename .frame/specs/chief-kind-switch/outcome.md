@@ -54,3 +54,10 @@ _Captured: 2026-12-26 · 6 file change(s)_
 _Captured: 2026-12-26 · 3 file change(s)_
 
 ---
+## T09 — The kind switch on the Chief screen
+
+`chiefScreen` offers "Continue in a terminal" in the ⋯ menu (and "Back to the conversation" for a Chief that is there), and draws one line above the message box: the two actions while the Chief runs in a terminal, or the waiting sentence with its undo while a switch waits for a turn. The terminal divider shows from–to times. No test covers this file; it was checked only by the full suite and a bundle build, not on screen.
+
+_Captured: 2026-12-26 · 2 file change(s)_
+
+---
