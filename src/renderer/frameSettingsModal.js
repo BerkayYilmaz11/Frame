@@ -25,6 +25,7 @@ const { IPC } = require('../shared/ipcChannels');
 const settingsOverlay = require('./settingsOverlay');
 const cloudHub = require('./cloudHub');
 const uiZoom = require('../shared/uiZoom');
+const chiefKind = require('../shared/chiefKind');
 
 const ANALYTICS_KEY = 'analyticsEnabled';
 const { ANALYTICS_UI_HIDDEN } = require('../shared/analyticsUi');
@@ -39,6 +40,9 @@ let errorReportingToggleEl = null;
 // Appearance › Interface size (ui-zoom-steps spec). Main owns the step; this
 // select shows it and asks for another over UI_ZOOM_SET.
 let zoomSelectEl = null;
+// Chief › Chief runs as (chief-kind-switch spec): the kind of a Chief nobody
+// chose one for, read by chiefLane when such a Chief is opened.
+let chiefKindSelectEl = null;
 
 // About section elements + state
 let aboutVersionEl = null;
@@ -68,6 +72,8 @@ function init() {
   errorReportingToggleEl = document.getElementById('settings-error-reporting-toggle');
   zoomSelectEl = document.getElementById('settings-ui-zoom');
   initZoomSelect();
+  chiefKindSelectEl = document.getElementById('settings-chief-kind');
+  initChiefKindSelect();
 
   // About section
   aboutVersionEl = document.getElementById('settings-version');
@@ -445,6 +451,27 @@ function initZoomSelect() {
   });
 }
 
+/** The default kind is a plain user setting; a Chief already moved by hand is not touched by it. */
+function initChiefKindSelect() {
+  if (!chiefKindSelectEl) return;
+  chiefKindSelectEl.addEventListener('change', async () => {
+    try {
+      await ipcRenderer.invoke(IPC.SET_USER_SETTING, chiefKind.DEFAULT_KEY, chiefKind.normalize(chiefKindSelectEl.value));
+    } catch (err) {
+      console.error('Frame settings: could not save how the Chief runs', err);
+    }
+  });
+}
+
+async function syncChiefKind() {
+  if (!chiefKindSelectEl) return;
+  try {
+    chiefKindSelectEl.value = chiefKind.normalize(await ipcRenderer.invoke(IPC.GET_USER_SETTING, chiefKind.DEFAULT_KEY));
+  } catch (err) {
+    console.error('Frame settings: could not read how the Chief runs', err);
+  }
+}
+
 async function syncZoomFromMain() {
   if (!zoomSelectEl) return;
   try {
@@ -481,6 +508,7 @@ function syncErrorReportingAvailability(analyticsOn) {
 async function syncToggleFromSettings() {
   if (!toggleEl) return;
   syncZoomFromMain();
+  syncChiefKind();
   const value = await ipcRenderer.invoke(IPC.GET_USER_SETTING, ANALYTICS_KEY);
   // Default ON when unset (opt-out semantics)
   toggleEl.checked = value !== false;

@@ -61,3 +61,10 @@ _Captured: 2026-12-26 · 3 file change(s)_
 _Captured: 2026-12-26 · 2 file change(s)_
 
 ---
+## T10 — The default kind in Frame Settings
+
+Frame Settings ▸ Chief ▸ "Chief runs as" (Conversation / Terminal) writes the user setting `chief-default-kind`, which `chiefLane` applies when a Chief without a choice of its own is opened. No analytics event is sent for it, because the event allowlist is outside the plan. Not seen in the app.
+
+_Captured: 2026-12-26 · 2 file change(s)_
+
+---

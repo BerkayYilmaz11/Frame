@@ -11988,13 +11988,13 @@
       "title": "Add the default kind to Frame Settings: a \"Chief\" row with a Conversation / Terminal select in `index.html`, stored as `chief-default-kind` from `src/renderer/frameSettingsModal.js`",
       "description": "",
       "source": "spec:chief-kind-switch:T10",
-      "status": "pending",
+      "status": "completed",
       "priority": "medium",
       "category": "feature",
       "context": "From spec: chief-kind-switch",
       "createdAt": "2026-12-26T09:19:40.734Z",
-      "updatedAt": "2026-12-26T09:19:40.734Z",
-      "completedAt": null
+      "updatedAt": "2026-12-26T10:24:17.054Z",
+      "completedAt": "2026-12-26T10:24:17.054Z"
     },
     {
       "id": "task-spec-chief-kind-switch-T11",
@@ -12010,7 +12010,7 @@
       "completedAt": null
     }
   ],
-  "lastUpdated": "2026-12-26T10:21:51.416Z",
+  "lastUpdated": "2026-12-26T10:24:17.131Z",
   "metadata": {
     "totalCreated": 935
   }
