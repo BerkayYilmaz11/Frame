@@ -11910,13 +11910,13 @@
       "title": "Run the switch in `src/main/chiefChatHost.js` over a `terminal` adapter: `kind`, `chosen` and `switching` in state, `switchKind` both ways (wait for the turn's end, cancel, a resume that does not come up moves back, `/exit` with a 15 s limit, adopt another session id, the `terminal` line, the note and the preface), and refuse `send`, `queueStart` and `fresh` while the kind is terminal, with `test/chiefChatHost.test.js` on a fake adapter",
       "description": "",
       "source": "spec:chief-kind-switch:T04",
-      "status": "pending",
+      "status": "completed",
       "priority": "medium",
       "category": "feature",
       "context": "From spec: chief-kind-switch",
       "createdAt": "2026-12-26T09:19:40.734Z",
-      "updatedAt": "2026-12-26T09:19:40.734Z",
-      "completedAt": null
+      "updatedAt": "2026-12-26T09:55:02.011Z",
+      "completedAt": "2026-12-26T09:55:02.011Z"
     },
     {
       "id": "task-spec-chief-kind-switch-T05",
@@ -12010,7 +12010,7 @@
       "completedAt": null
     }
   ],
-  "lastUpdated": "2026-12-26T09:45:42.900Z",
+  "lastUpdated": "2026-12-26T09:55:02.146Z",
   "metadata": {
     "totalCreated": 935
   }

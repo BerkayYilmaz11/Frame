@@ -1405,28 +1405,36 @@
       "depends": [
         "crypto",
         "shared/chiefChat",
+        "shared/chiefKind",
+        "shared/agentSessionCore",
         "fsSafe"
       ],
       "functions": {
         "createChiefChatHost": {
-          "line": 39,
+          "line": 75,
           "params": [
             "{ machine",
             "sessions",
             "lead",
             "storeFile",
             "emit",
+            "terminal = null",
+            "timing = {}",
             "logger = null",
             "now = ("
-          ]
+          ],
+          "purpose": "find(projectPath) → id | null     the project's Chief terminal"
         }
       },
-      "sizeBytes": 17279,
+      "sizeBytes": 30825,
       "extraction": {
         "status": "parsed"
       },
       "provenance": {
-        "description": "9aa0e1a60a77ce1f"
+        "description": "9aa0e1a60a77ce1f",
+        "purposes": {
+          "createChiefChatHost": "ce2e7d9f24b435af"
+        }
       }
     },
     "main/claudeSessionsManager": {
@@ -45881,15 +45889,18 @@
       ],
       "functions": {
         "setup": {
-          "line": 21,
+          "line": 29,
           "params": [
             "{ env = {}",
             "terms = {}",
-            "queueItems = null } = {}"
-          ]
+            "queueItems = null",
+            "term = {}",
+            "withTerminal = true } = {}"
+          ],
+          "purpose": "`term`: how the project's Chief terminal behaves (chief-kind-switch)."
         },
         "until": {
-          "line": 67,
+          "line": 99,
           "params": [
             "pred",
             "what",
@@ -45897,12 +45908,15 @@
           ]
         }
       },
-      "sizeBytes": 19268,
+      "sizeBytes": 34025,
       "extraction": {
         "status": "parsed"
       },
       "provenance": {
-        "description": "10ae82f1352e754e"
+        "description": "10ae82f1352e754e",
+        "purposes": {
+          "setup": "8d382cb03b9f82c3"
+        }
       }
     },
     "test/chiefChats.test": {
@@ -57123,6 +57137,6 @@
       "truncated": false,
       "samples": []
     },
-    "revision": "6e8596e29f51f4f5a1c4ab1e857a4330c94c989975701a61c68fa8b0f0e5cf03"
+    "revision": "b106ae6aa3da45d9d4cf249651f967c0effe58dc01954b43d2853185fe7de126"
   }
 }

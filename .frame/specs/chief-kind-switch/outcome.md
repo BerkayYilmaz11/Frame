@@ -19,3 +19,10 @@ _Captured: 2026-12-26 · 2 file change(s)_
 _Captured: 2026-12-26 · 4 file change(s)_
 
 ---
+## T04 — The switch in chiefChatHost
+
+`switchKind` moves a Chief between the conversation and the project's Chief terminal on one Claude session, through a `terminal` adapter each machine supplies; `kind`, `chosen` and `switching` travel in the state. A switch asked for mid-turn waits and can be taken back, held messages keep waiting until the Chief is back, a resume that does not come up moves the Chief back with its cards, and a terminal session under another id is adopted with the earlier one kept readable. Tests use the real `leadHost` and session host with a fake terminal; the real CLI's `/exit` and interactive resume are not covered by them.
+
+_Captured: 2026-12-26 · 2 file change(s)_
+
+---
