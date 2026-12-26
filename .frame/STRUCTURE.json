@@ -39715,11 +39715,12 @@
         "withChat"
       ],
       "depends": [
-        "crypto"
+        "crypto",
+        "chiefKind"
       ],
       "functions": {
         "chiefIdFor": {
-          "line": 35,
+          "line": 36,
           "params": [
             "projectPath",
             "machine"
@@ -39727,14 +39728,14 @@
           "purpose": "A project's Chief on a machine, the same id in every run."
         },
         "hold": {
-          "line": 45,
+          "line": 46,
           "params": [
             "held",
             "message"
           ]
         },
         "takeBack": {
-          "line": 50,
+          "line": 51,
           "params": [
             "held",
             "id"
@@ -39742,28 +39743,28 @@
           "purpose": "→ { held, message } — `message` is null when it already went out."
         },
         "drain": {
-          "line": 56,
+          "line": 57,
           "params": [
             "held"
           ],
           "purpose": "The next turn out of what waits: every message up to one of another origin, as one text. → { held, text, origin } | null"
         },
         "cut": {
-          "line": 66,
+          "line": 67,
           "params": [
             "text",
             "max"
           ]
         },
         "trimEvent": {
-          "line": 71,
+          "line": 72,
           "params": [
             "event"
           ],
           "purpose": "One event for a window: a long tool result becomes its beginning, `cut` the characters left out."
         },
         "trimEvents": {
-          "line": 77,
+          "line": 78,
           "params": [
             "events",
             "max = MAX_EVENTS"
@@ -39771,7 +39772,7 @@
           "purpose": "A conversation for a window: its last events. → { events, truncated }"
         },
         "trimChain": {
-          "line": 88,
+          "line": 89,
           "params": [
             "events",
             "earlier = []",
@@ -39780,13 +39781,13 @@
           "purpose": "The conversation with what was said before its context was cleared: `max`"
         },
         "roleKey": {
-          "line": 105,
+          "line": 106,
           "params": [
             "role"
           ]
         },
         "prefaceFor": {
-          "line": 113,
+          "line": 114,
           "params": [
             "knownKey",
             "role"
@@ -39794,19 +39795,19 @@
           "purpose": "The CLI keeps the role a conversation began with. When Frame's text has"
         },
         "normalizeChat": {
-          "line": 124,
+          "line": 128,
           "params": [
             "value"
           ]
         },
         "normalizeStore": {
-          "line": 135,
+          "line": 146,
           "params": [
             "data"
           ]
         },
         "withChat": {
-          "line": 145,
+          "line": 156,
           "params": [
             "store",
             "projectPath",
@@ -39815,7 +39816,7 @@
           "purpose": "The store with one project's chat changed, or removed (null, or nothing left to keep)."
         },
         "callChief": {
-          "line": 173,
+          "line": 186,
           "params": [
             "host",
             "request"
@@ -39823,7 +39824,7 @@
           "purpose": "Run one request `{ method, projectPath, … }` against a host. Never throws: a failure is an answer."
         }
       },
-      "sizeBytes": 8347,
+      "sizeBytes": 9005,
       "extraction": {
         "status": "parsed"
       },
@@ -39839,6 +39840,74 @@
           "trimEvent": "bc811739a8513cf0",
           "trimEvents": "dde677b3e4def95a",
           "withChat": "d428cbe23589a8cb"
+        }
+      }
+    },
+    "shared/chiefKind": {
+      "file": "src/shared/chiefKind.js",
+      "description": "chiefKind — how a Chief runs: a conversation on Frame's screen, or an",
+      "exports": [
+        "KINDS",
+        "DEFAULT_KEY",
+        "EXIT_COMMAND",
+        "REMOTE_HINT",
+        "normalize",
+        "chosen",
+        "other",
+        "leaveTerminal",
+        "terminalNote",
+        "chatPreface"
+      ],
+      "depends": [],
+      "functions": {
+        "normalize": {
+          "line": 26,
+          "params": [
+            "kind"
+          ],
+          "purpose": "A stored or requested kind; anything else is a conversation."
+        },
+        "chosen": {
+          "line": 31,
+          "params": [
+            "kind"
+          ],
+          "purpose": "A kind somebody chose, or null: a record without one was never switched."
+        },
+        "leaveTerminal": {
+          "line": 43,
+          "params": [
+            "{ status = null",
+            "agent = null",
+            "linked = false",
+            "draft = false } = {}"
+          ],
+          "purpose": "May the Chief in its terminal be left for the conversation now?"
+        },
+        "terminalNote": {
+          "line": 52,
+          "purpose": "Frame's first message to a Chief that now runs in a terminal. It has no task in it."
+        },
+        "chatPreface": {
+          "line": 68,
+          "params": [
+            "role"
+          ],
+          "purpose": "In front of the first message after a Chief came back to the conversation."
+        }
+      },
+      "sizeBytes": 4011,
+      "extraction": {
+        "status": "parsed"
+      },
+      "provenance": {
+        "description": "54edcc7e9b5747f7",
+        "purposes": {
+          "chatPreface": "efd09089b5fc00fe",
+          "chosen": "78879d074f26b77a",
+          "leaveTerminal": "507889ca2d52a86a",
+          "normalize": "c3fd03197106be6c",
+          "terminalNote": "248d7383ca9e7897"
         }
       }
     },
@@ -41429,6 +41498,7 @@
         "requestApproval",
         "decideApproval",
         "cancelApprovals",
+        "rekeyApprovals",
         "pendingApprovals",
         "pruneApprovals",
         "EVENTS",
@@ -41578,14 +41648,23 @@
           ],
           "purpose": "Cancel every pending record matching `pred` (its target or its Chief went away), keeping why."
         },
+        "rekeyApprovals": {
+          "line": 287,
+          "params": [
+            "state",
+            "from",
+            "to"
+          ],
+          "purpose": "A Chief got another id (it moved between a conversation and a terminal,"
+        },
         "pendingApprovals": {
-          "line": 282,
+          "line": 292,
           "params": [
             "state"
           ]
         },
         "pruneApprovals": {
-          "line": 287,
+          "line": 297,
           "params": [
             "state",
             "keep = 50"
@@ -41593,13 +41672,13 @@
           "purpose": "Drop decided records, keeping the book small; pending ones always stay."
         },
         "entriesOf": {
-          "line": 300,
+          "line": 310,
           "params": [
             "snapshot"
           ]
         },
         "statusEvents": {
-          "line": 315,
+          "line": 325,
           "params": [
             "prev",
             "next"
@@ -41607,7 +41686,7 @@
           "purpose": "What changed between two status snapshots (`id → { status, agent, kind? }`)"
         },
         "workspacePlace": {
-          "line": 356,
+          "line": 366,
           "params": [
             "workspace",
             "workspaceName"
@@ -41615,7 +41694,7 @@
           "purpose": "Where a terminal is, as the user reads it: its workspace's name; the"
         },
         "targetSummary": {
-          "line": 376,
+          "line": 386,
           "params": [
             "{ action",
             "name = null",
@@ -41629,7 +41708,7 @@
           "purpose": "What a send or answer card says (chief-report-each-terminal-by-the-name):"
         },
         "formatNote": {
-          "line": 405,
+          "line": 415,
           "params": [
             "events",
             "{ workspaceOf = ("
@@ -41637,7 +41716,7 @@
           "purpose": "The note Frame writes into the Chief's session. It is typed into the"
         },
         "workSummary": {
-          "line": 444,
+          "line": 454,
           "params": [
             "{ action",
             "kind = 'task'",
@@ -41649,7 +41728,7 @@
           "purpose": "What a Chief start says to the user (chief-delegation-without-the-queue):"
         },
         "deliveryGate": {
-          "line": 461,
+          "line": 471,
           "params": [
             "{ status",
             "lastUserInputAt = null",
@@ -41659,7 +41738,7 @@
           "purpose": "Whether the head of a target's queue may go out now, and if not, how long"
         },
         "enqueue": {
-          "line": 470,
+          "line": 480,
           "params": [
             "queues",
             "targetId",
@@ -41668,21 +41747,21 @@
           "purpose": "FIFO per target: enqueue keeps order; the head is the only deliverable item."
         },
         "head": {
-          "line": 476,
+          "line": 486,
           "params": [
             "queues",
             "targetId"
           ]
         },
         "dequeue": {
-          "line": 481,
+          "line": 491,
           "params": [
             "queues",
             "targetId"
           ]
         },
         "dropTarget": {
-          "line": 489,
+          "line": 499,
           "params": [
             "queues",
             "targetId"
@@ -41690,7 +41769,7 @@
           "purpose": "Remove every queued item for a target (it closed); returns the dropped items too."
         }
       },
-      "sizeBytes": 24933,
+      "sizeBytes": 25468,
       "extraction": {
         "status": "parsed"
       },
@@ -41711,6 +41790,7 @@
           "mapProgramState": "970d9bb8f743b489",
           "needsApproval": "8a9f7b8637456438",
           "pruneApprovals": "fa36f60946a0f3b9",
+          "rekeyApprovals": "aaacb2f94718ef56",
           "scopeFilter": "90ffd7db3c5e12a9",
           "sendRefusal": "b482c90ef73af73e",
           "statusEvents": "091242f9db1ce4c2",
@@ -45765,7 +45845,7 @@
         "src/shared/chiefChat"
       ],
       "functions": {},
-      "sizeBytes": 6785,
+      "sizeBytes": 8372,
       "extraction": {
         "status": "parsed"
       },
@@ -45843,6 +45923,24 @@
         "purposes": {
           "open": "8667448468b2ca62"
         }
+      }
+    },
+    "test/chiefKind.test": {
+      "file": "test/chiefKind.test.js",
+      "description": "chiefKind — the pure rules of a Chief's kind (chief-kind-switch).",
+      "exports": [],
+      "depends": [
+        "node:test",
+        "node:assert/strict",
+        "src/shared/chiefKind"
+      ],
+      "functions": {},
+      "sizeBytes": 2992,
+      "extraction": {
+        "status": "parsed"
+      },
+      "provenance": {
+        "description": "b68bf2ba6068c4f3"
       }
     },
     "test/chiefLink.test": {
@@ -49350,7 +49448,7 @@
         "src/shared/leadRules"
       ],
       "functions": {},
-      "sizeBytes": 23417,
+      "sizeBytes": 24695,
       "extraction": {
         "status": "parsed"
       },
@@ -55074,6 +55172,11 @@
         "description": "chiefChat — the pure core of the Chief's conversation (chief-chat-screen T03)."
       },
       {
+        "module": "shared/chiefKind",
+        "file": "src/shared/chiefKind.js",
+        "description": "chiefKind — how a Chief runs: a conversation on Frame's screen, or an"
+      },
+      {
         "module": "shared/chiefLink",
         "file": "src/shared/chiefLink.js",
         "description": "chiefLink — is the session in a Chief terminal connected to Frame?"
@@ -56934,7 +57037,7 @@
     "extraction": {
       "coverage": "complete",
       "counts": {
-        "parsed": 585,
+        "parsed": 587,
         "unsupported": 106,
         "partial": 0
       }
@@ -56981,9 +57084,9 @@
       }
     },
     "counts": {
-      "visitedEntries": 791,
+      "visitedEntries": 793,
       "traversedDirectories": 92,
-      "eligibleFiles": 691,
+      "eligibleFiles": 693,
       "unreadable": 0,
       "binaryFiles": 5,
       "symlinks": 0,
@@ -57000,7 +57103,7 @@
         "config": 0,
         "depth": 0
       },
-      "indexedFiles": 691,
+      "indexedFiles": 693,
       "legacyGroups": 0
     },
     "diagnostics": {
@@ -57008,6 +57111,6 @@
       "truncated": false,
       "samples": []
     },
-    "revision": "b347b7b3f7f2b8fb9c5eb908ffcccc24477ffc7864be0a897f75ab583a790c28"
+    "revision": "9e1e914a63a32ac7bb872b745e6ed8c9d19b109bcc89f74e084f31eccfb08c16"
   }
 }

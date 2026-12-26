@@ -11871,13 +11871,13 @@
       "title": "Add the pure rules of the kind: `src/shared/chiefKind.js` (kinds, `normalize`, `leaveTerminal`, the terminal note, the return preface, the `/exit` text, the Remote Control hint), `kind` / `since` / `moved` and the `switch` method in `src/shared/chiefChat.js`, and `rekeyApprovals` in `src/shared/leadRules.js`, with `test/chiefKind.test.js`, `test/chiefChat.test.js` and `test/leadRules.test.js`",
       "description": "",
       "source": "spec:chief-kind-switch:T01",
-      "status": "pending",
+      "status": "completed",
       "priority": "medium",
       "category": "feature",
       "context": "From spec: chief-kind-switch",
       "createdAt": "2026-12-26T09:19:40.734Z",
-      "updatedAt": "2026-12-26T09:19:40.734Z",
-      "completedAt": null
+      "updatedAt": "2026-12-26T09:38:17.610Z",
+      "completedAt": "2026-12-26T09:38:17.610Z"
     },
     {
       "id": "task-spec-chief-kind-switch-T02",
@@ -12010,7 +12010,7 @@
       "completedAt": null
     }
   ],
-  "lastUpdated": "2026-12-26T09:35:04.229Z",
+  "lastUpdated": "2026-12-26T09:38:17.715Z",
   "metadata": {
     "totalCreated": 935
   }
