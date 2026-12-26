@@ -1,11 +1,16 @@
 /**
- * Frame's own start actions on a server's Chief terminal (this Mac's Chief is
- * a screen, chief-chat-screen): the Start button
+ * Frame's own start actions on a Chief terminal — a server's, or this Mac's
+ * while its Chief runs in a terminal (chief-kind-switch; by default this
+ * Mac's Chief is a screen, chief-chat-screen): the Start button
  * (agentDispatch.startDefaultAgent), the menu's "Start <tool>" (RUN_COMMAND
  * with `start`) and a prompt dispatched to a Chief. None may type the plain
  * start command there — an idle Chief starts as a Chief, a running one is left
  * alone, other terminals keep their behaviour. The real renderer modules run
  * against a stub terminal manager and a minimal fake DOM.
+ *
+ * And this Mac's terminal Chief: opened only for the terminal kind, resumed
+ * once per launch, taken back to the conversation from its own button, and
+ * the Settings default applied when a Chief nobody chose a kind for is opened.
  */
 
 const { test, beforeEach, after } = require('node:test');
@@ -33,7 +38,7 @@ function fakeElement() {
   const el = {
     hidden: false, disabled: false, dataset: {}, style: {}, textContent: '', innerHTML: '', className: '',
     classList: { add() {}, remove() {}, toggle() {} },
-    setAttribute() {}, addEventListener() {}, remove() {}, focus() {}, contains: () => false,
+    on: {}, setAttribute() {}, addEventListener(type, fn) { el.on[type] = fn; }, remove() {}, focus() {}, contains: () => false,
     appendChild: (k) => k,
     querySelectorAll: () => [],
     querySelector: (q) => { if (!kids.has(q)) kids.set(q, fakeElement()); return kids.get(q); }
@@ -49,6 +54,8 @@ const ipcRenderer = {
   invoke: async (ch, p) => {
     w.invoked.push([ch, p]);
     if (ch === IPC.LEAD_START) { await tick(5); return w.startReply; }
+    if (ch === IPC.CHIEF_CALL) return w.chief ? w.chief(p) : [];
+    if (ch === IPC.GET_USER_SETTING) return (w.settings || {})[p];
     if (ch === IPC.LEAD_LINK) return w.link;
     if (ch === IPC.CHECK_AI_TOOL_AVAILABLE) return { available: true, name: 'Claude Code', resolvedCommand: 'claude' };
     if (ch === IPC.LEAD_SERVER_TARGETS) return [{ serverKey: 'k1', host: 'box', serverProjectPath: '/s', kind: w.serverKind || 'terminal', connected: true }];
@@ -73,6 +80,7 @@ const ui = {
   getManager: () => manager,
   isViewingFrame: () => w.viewing,
   enterLane: (id) => { w.viewing = true; manager.activeTerminalId = id; },
+  showPanel: (key) => w.panels.push(key),
   sendCommand: (cmd, id) => manager.sendCommand(cmd, id),
   createTerminalForCurrentProject: async () => { w.terminals.set('new', terminal()); return 'new'; }
 };
@@ -115,7 +123,7 @@ beforeEach(async () => {
   chiefLane._chiefs.clear();
   Object.assign(w, {
     terminals: new Map([[CHIEF, terminal({ lead: true })], [ADOPTED, terminal({ lead: true })], ['term-2', terminal()]]),
-    lanes: {}, sent: [], invoked: [], typed: [], closed: [], notes: [], viewing: true,
+    lanes: {}, sent: [], invoked: [], typed: [], closed: [], notes: [], viewing: true, panels: [], chief: null, settings: {},
     link: 'connected', startReply: { ok: true, command: CHIEF_COMMAND, mode: 'user-guided' }
   });
   await chiefLane.ensureServers('/p');
@@ -226,6 +234,182 @@ test('no terminal is opened for this Mac\'s Chief', async () => {
   await chiefLane.ensureServers('/p');
   manager.createTerminal = createTerminal;
   assert.deepEqual(opened.map((o) => [o.location, o.serverKey]), [['server-lead', 'k1']]);
+});
+
+// ─── This Mac's Chief in a terminal (chief-kind-switch) ───
+
+const RESUME_COMMAND = CHIEF_COMMAND.replace('claude ', 'claude --resume a89de792-a745-4fbb-a9a5-df6df97cb566 ');
+let project = 0;
+const click = (el) => el.on.click({ stopPropagation() {} });
+/** What the Chief's host says of itself, as main sends it to the window. */
+const says = (projectPath, state) => emit(IPC.CHIEF_STATE, { projectPath, serverKey: null, state: { status: 'stopped', sessionId: 's1', ...state } });
+
+/**
+ * A project this window has not seen, whose Chief runs in a terminal on this
+ * Mac: the window hears so and opens its Chief terminal. `up`: what
+ * LEAD_RESUME_CHECK answers, asked 8 s after a resume was typed.
+ */
+async function openProject(startReply, { up = true } = {}) {
+  const path = `/restore-${++project}`;
+  const id = `term-r${project}`;
+  const { createTerminal, getTerminalsInScope } = manager;
+  const { invoke } = ipcRenderer;
+  const realSetTimeout = global.setTimeout;
+  const checks = [];
+  const opened = [];
+  manager.createTerminal = async (o) => { opened.push(o); w.terminals.set(id, terminal({ lead: true, projectPath: o.projectPath })); return id; };
+  manager.getTerminalsInScope = (p) => [...w.terminals].map(([tid, t]) => ({ id: tid, ...t.state })).filter((t) => t.projectPath === p);
+  ipcRenderer.invoke = async (ch, p) => (ch === IPC.LEAD_RESUME_CHECK ? up : invoke(ch, p));
+  global.setTimeout = (fn, ms, ...rest) => (ms === 8000 ? (checks.push(fn), 0) : realSetTimeout(fn, ms, ...rest));
+  w.startReply = startReply;
+  manager.activeTerminalId = 'term-2';
+  try {
+    says(path, { kind: 'terminal', chosen: true });
+    await tick(30);
+    for (const fn of checks) await fn();
+  } finally {
+    manager.createTerminal = createTerminal;
+    ipcRenderer.invoke = invoke;
+    global.setTimeout = realSetTimeout;
+  }
+  const restore = () => { manager.getTerminalsInScope = getTerminalsInScope; };
+  return { path, id, opened, restore, chief: chiefLane._chiefs.get(id) };
+}
+
+test('a Chief that runs in a terminal on this Mac gets its Chief terminal, and its saved conversation once, without taking focus', async () => {
+  const { path, id, opened, restore, chief } = await openProject({ ok: true, command: RESUME_COMMAND, mode: 'full-auto' });
+  try {
+    assert.deepEqual(opened.map((o) => [o.projectPath, o.lead, o.name, o.location]), [[path, true, 'Chief', undefined]]);
+    assert.deepEqual(w.typed, [[id, RESUME_COMMAND]]);
+    assert.deepEqual(w.invoked.filter(([ch]) => ch === IPC.LEAD_START), [[IPC.LEAD_START, { projectPath: path, terminalId: id, resume: true }]]);
+    assert.equal(manager.activeTerminalId, 'term-2');
+    assert.equal(chief.els.overlay.hidden, true);
+    assert.equal(chief.mode, 'full-auto');
+    assert.equal(w.invoked.some(([ch]) => ch === IPC.LEAD_QUEUE_START), false);
+    says(path, { kind: 'terminal', chosen: true });
+    await chiefLane.ensureLocal(path);
+    await tick(30);
+    assert.equal(w.typed.length, 1, 'the terminal that is there is the one');
+  } finally { restore(); }
+});
+
+test('nothing to resume: the Start overlay, no message, and Start Chief works', async () => {
+  const { id, restore, chief } = await openProject({ ok: false, nothingToResume: true });
+  try {
+    assert.deepEqual([w.typed, w.notes], [[], []]);
+    assert.equal(chief.els.overlay.hidden, false);
+    w.startReply = { ok: true, command: CHIEF_COMMAND };
+    chiefLane.handleStart(id);
+    await tick();
+    assert.deepEqual(w.typed, [[id, CHIEF_COMMAND]]);
+  } finally { restore(); }
+});
+
+test('a resume that does not come up brings the Start overlay back, and Start Chief works', async () => {
+  const { id, restore, chief } = await openProject({ ok: true, command: RESUME_COMMAND }, { up: false });
+  try {
+    assert.equal(chief.els.overlay.hidden, false);
+    assert.match(w.notes.join(), /could not be resumed/);
+    w.startReply = { ok: true, command: CHIEF_COMMAND };
+    chiefLane.handleStart(id);
+    await tick();
+    assert.deepEqual(w.typed.pop(), [id, CHIEF_COMMAND]);
+  } finally { restore(); }
+});
+
+test('a conversation has no Chief terminal on this Mac', async () => {
+  const opened = [];
+  const { createTerminal } = manager;
+  manager.createTerminal = async (o) => { opened.push(o); return null; };
+  try {
+    says('/chat-only', { kind: 'chat', chosen: true });
+    await chiefLane.ensureLocal('/chat-only');
+    await chiefLane.ensureLocal('/never-heard-of');
+    await tick(30);
+    assert.deepEqual(opened, []);
+  } finally { manager.createTerminal = createTerminal; }
+});
+
+test('Back to the conversation asks the Chief\'s host; a switch that waits shows on the button, which then takes it back', async () => {
+  const { path, id, restore, chief } = await openProject({ ok: true, command: RESUME_COMMAND });
+  try {
+    const asked = [];
+    w.chief = (r) => { if (r.method !== 'switch') return []; asked.push([r.projectPath, r.serverKey, r.kind]); return w.answer; };
+    emit(IPC.TERMINAL_PROCESS_DATA, { terminalId: id, processName: 'claude', shellName: 'zsh' });
+    await tick(10);
+    assert.deepEqual([chief.els.back.hidden, chief.els.back.textContent], [false, 'Back to the conversation']);
+
+    w.answer = { ok: true, waiting: true };
+    click(chief.els.back);
+    await tick(10);
+    assert.deepEqual(asked, [[path, null, 'chat']]);
+    assert.match(w.notes.join(), /when its turn ends/);
+    says(path, { kind: 'terminal', chosen: true, switching: 'chat' });
+    await tick(10);
+    assert.match(chief.els.back.textContent, /Coming back when the turn ends/);
+
+    w.answer = { ok: true, cancelled: true };
+    click(chief.els.back);
+    await tick(10);
+    assert.deepEqual(asked.at(-1), [path, null, 'terminal'], 'asking for what it is takes the switch back');
+    says(path, { kind: 'terminal', chosen: true, switching: null });
+    await tick(10);
+    assert.equal(chief.els.back.textContent, 'Back to the conversation');
+
+    w.notes.length = 0;
+    w.answer = { ok: false, reason: 'draft', message: 'There is an unsent message in the Chief\'s terminal.' };
+    click(chief.els.back);
+    await tick(10);
+    assert.match(w.notes.join(), /unsent message/);
+  } finally { restore(); }
+});
+
+test('once the Chief is back in the conversation its closed terminal is not opened again; a shell that just exited is', async () => {
+  const { path, id, restore } = await openProject({ ok: false, nothingToResume: true });
+  const opened = [];
+  const { createTerminal } = manager;
+  const realSetTimeout = global.setTimeout;
+  global.setTimeout = (fn, ms, ...rest) => realSetTimeout(fn, ms === 300 ? 1 : ms, ...rest);
+  manager.createTerminal = async (o) => { opened.push(o.projectPath); w.terminals.set(`${id}-again`, terminal({ lead: true, projectPath: o.projectPath })); return `${id}-again`; };
+  try {
+    w.terminals.delete(id);
+    emit(IPC.TERMINAL_DESTROYED, { terminalId: id }); // `exit` typed in its shell
+    await tick(40);
+    assert.deepEqual(opened, [path], 'the Chief is never simply gone while it runs in a terminal');
+    assert.ok(w.sent.some(([ch, p]) => ch === IPC.LEAD_STOP && p.terminalId === id));
+
+    manager.activeTerminalId = `${id}-again`;
+    chiefLane.setSurface('terminals');
+    says(path, { kind: 'chat', chosen: true, moved: true }); // the switch back; main closes the terminal
+    w.terminals.delete(`${id}-again`);
+    emit(IPC.TERMINAL_DESTROYED, { terminalId: `${id}-again` });
+    await tick(40);
+    assert.deepEqual(opened, [path], 'nothing new is opened for a conversation');
+  } finally {
+    manager.createTerminal = createTerminal;
+    global.setTimeout = realSetTimeout;
+    chiefLane.setSurface(null);
+    restore();
+  }
+});
+
+test('the default kind from Frame Settings moves a Chief nobody chose a kind for when it is opened, once; a chosen one stays', async () => {
+  const asked = [];
+  w.chief = (r) => { if (r.method !== 'switch') return []; asked.push([r.projectPath, r.kind]); return { ok: false, reason: 'busy', message: 'Something is already running in the Chief terminal.' }; };
+  says('/default-a', { kind: 'chat', chosen: false, status: 'idle' });
+  says('/default-b', { kind: 'chat', chosen: true, status: 'idle' });
+
+  await chiefLane.openChief('/default-a', 'local');
+  assert.deepEqual(asked, [], 'the default is a conversation');
+  w.settings = { 'chief-default-kind': 'terminal' };
+  await chiefLane.openChief('/default-b', 'local');
+  assert.deepEqual(asked, [], 'a Chief with its own choice keeps it');
+  await chiefLane.openChief('/default-a', 'local');
+  assert.deepEqual(asked, [['/default-a', 'terminal']]);
+  assert.match(w.notes.join(), /stays a conversation for now/);
+  assert.equal(w.panels.at(-1), 'chief', 'and its screen opens as before');
+  await chiefLane.openChief('/default-a', 'local');
+  assert.equal(asked.length, 1, 'not asked again in this window');
 });
 
 // ─── The machine note on a prompt to a server workspace (server-memory-and-test-load) ───

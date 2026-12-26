@@ -11962,13 +11962,13 @@
       "title": "Bring this Mac's Chief terminal back in `src/renderer/chiefLane.js` for the terminal kind (create, decorate, resume once per launch, open from the row and the tab), add \"Back to the conversation\" beside the mode chip with its waiting state (`src/renderer/styles/components/chief.css`), offer no switch on a legacy server, and apply the Settings default when a Chief without a kind of its own is opened",
       "description": "",
       "source": "spec:chief-kind-switch:T08",
-      "status": "pending",
+      "status": "completed",
       "priority": "medium",
       "category": "feature",
       "context": "From spec: chief-kind-switch",
       "createdAt": "2026-12-26T09:19:40.734Z",
-      "updatedAt": "2026-12-26T09:19:40.734Z",
-      "completedAt": null
+      "updatedAt": "2026-12-26T10:18:35.061Z",
+      "completedAt": "2026-12-26T10:18:35.061Z"
     },
     {
       "id": "task-spec-chief-kind-switch-T09",
@@ -12010,7 +12010,7 @@
       "completedAt": null
     }
   ],
-  "lastUpdated": "2026-12-26T10:12:05.822Z",
+  "lastUpdated": "2026-12-26T10:18:35.167Z",
   "metadata": {
     "totalCreated": 935
   }

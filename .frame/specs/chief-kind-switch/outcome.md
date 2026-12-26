@@ -47,3 +47,10 @@ _Captured: 2026-12-26 · 3 file change(s)_
 _Captured: 2026-12-26 · 6 file change(s)_
 
 ---
+## T08 — The terminal Chief in the window
+
+`chiefLane` has this Mac's Chief terminal back for the terminal kind only: `ensureLocal`, the resume once per launch, and a reopen after its shell exits unless the Chief went back to the conversation. "Back to the conversation" sits beside the mode chip and under Start Chief, shows when the switch waits for a turn, and takes that wait back; the center follows a Chief that changes kind, and the Settings default is applied on open, once per window, to a Chief nobody chose a kind for. Covered on a fake DOM in `test/chiefStart.test.js`; none of it was looked at in the running app.
+
+_Captured: 2026-12-26 · 3 file change(s)_
+
+---

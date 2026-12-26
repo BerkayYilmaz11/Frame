@@ -1,18 +1,22 @@
 /**
  * chiefLane — the Chief's row in the sidebar and its tab in the top bar, and
- * the terminal Chief of servers without the conversation (lead-agent spec;
- * chief-chat-screen T10, chief-tab-and-clear-context).
+ * the Chief in its terminal (lead-agent spec; chief-chat-screen T10,
+ * chief-tab-and-clear-context, chief-kind-switch).
  *
  * Both open the Chief on its remembered machine: a screen in the center
- * (chief/chiefScreen.js), or a terminal on a Frame Server that cannot run the
- * conversation. The number on it is everything waiting on the user over all
+ * (chief/chiefScreen.js), or its terminal. A Chief runs in a terminal when the
+ * user moved it there ("Continue in a terminal", for Claude's Remote
+ * Control), on this Mac or a server, or on a Frame Server too old for the
+ * conversation. Only then does its Chief terminal exist: the pinned
+ * terminal, its Start overlay, the resume after a relaunch, and "Back to the
+ * conversation" beside the mode chip. The number on it is everything waiting on the user over all
  * machines; clicking it decides right there (chief/chiefPeek.js), as it does
  * on the tab and in the collapsed strip. A new card raises a notice while its Chief is not on
  * screen. Needs you and the palette's Start queue read from here.
  *
  * A server's terminal Chief ("Chief · host", T12) runs in the project's clone
- * there and keeps working while this Mac is away. On top of it this module
- * draws the Start overlay with the send-mode switch, a mode chip and the queue
+ * there and keeps working while this Mac is away. On top of a Chief terminal
+ * this module draws the Start overlay with the send-mode switch, a mode chip and the queue
  * bar while the session runs, its approval cards, and a notice when a plain
  * `claude` runs there without the Chief's tools (rules in shared/chiefLink).
  *
@@ -37,6 +41,9 @@ const { createPeek } = require('./chief/chiefPeek');
 // How often a running session's link is asked again: a Chief quit and a plain
 // `claude` started between two process polls changes no process name.
 const LINK_CHECK_MS = 5000;
+// How long after a resume was typed Frame looks whether it came up (as the server's restore does).
+const RESUME_CHECK_MS = 8000;
+const DEFAULT_KIND_KEY = 'chief-default-kind'; // Frame Settings (shared/chiefKind DEFAULT_KEY)
 
 const MODES = [
   { id: 'user-guided', label: 'User-guided', hint: 'Every message the Chief sends waits for your approval here.' },
@@ -47,7 +54,10 @@ let ui = null;
 let manager = null;
 // terminalId → { projectPath, session (shared/chiefLink), mode, pending: [], els }
 const chiefs = new Map();
-const ensuring = new Set(); // `projectPath#serverKey` with an ensure in flight
+const ensuring = new Set(); // `projectPath#serverKey` (or `#local`) with an ensure in flight
+const resumeTried = new Set(); // projects whose saved local Chief this window already tried to bring back
+const ran = new Map();         // projectPath#key → the kind its Chief had when last looked at
+const defaulted = new Set();   // projectPath#key the Settings default was already applied to (or tried on)
 let serverTimer = null;
 
 let navMenuOpen = false;
@@ -59,14 +69,75 @@ const seen = new Map(); // projectPath#key → ids already announced
 let toast = null;      // { id, close } of the notice on a waiting card
 
 const serverKeyOf = (id) => { const m = /^srv-([0-9a-z]+)\./.exec(String(id)); return m ? m[1] : null; };
+/** The machine a Chief terminal belongs to, as chiefChats keys it. */
+const keyOfTerminal = (id) => serverKeyOf(id) || chiefChats.LOCAL;
+const inTerminal = (m) => chiefChats.runsIn(m) === 'terminal';
 
 function escapeHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// ─── this Mac's terminal Chief (chief-kind-switch) ────────
+
+/**
+ * The Chief terminal of a project whose Chief runs in a terminal on this
+ * Mac: the one there is (the switch opened it, or a reload kept it), else a
+ * new one. A conversation has none.
+ */
+async function ensureLocal(projectPath) {
+  const key = `${projectPath}#${chiefChats.LOCAL}`;
+  if (!projectPath || ensuring.has(key) || !inTerminal(chiefChats.machine(projectPath, chiefChats.LOCAL))) return;
+  const known = manager.getTerminalsInScope(projectPath, 'main').find((t) => t.lead && !serverKeyOf(t.id));
+  if (known) {
+    decorate(known.id, projectPath, 'this Mac');
+    return;
+  }
+  ensuring.add(key);
+  try {
+    const id = await manager.createTerminal({ projectPath, workspaceId: 'main', cwd: projectPath, lead: true, name: 'Chief' });
+    if (id) {
+      decorate(id, projectPath, 'this Mac');
+      resumeSaved(id, projectPath);
+    }
+  } catch (err) {
+    if (err && err.code === 'LEAD_EXISTS') return; // main already has one (another window); nothing to draw here
+    console.warn('chiefLane: could not open the Chief terminal:', err && err.message);
+  } finally {
+    ensuring.delete(key);
+  }
+}
+
+/**
+ * Bring back the conversation the Chief had in its terminal when Frame quit,
+ * once per project and window life. Nothing saved, or a resume that does not
+ * come up, leaves the Start overlay.
+ */
+async function resumeSaved(terminalId, projectPath) {
+  if (resumeTried.has(projectPath)) return;
+  resumeTried.add(projectPath);
+  const c = chiefs.get(terminalId);
+  if (!c) return;
+  try {
+    await start(terminalId, { resume: true });
+  } catch (err) {
+    console.warn('chiefLane: could not resume the Chief:', err && err.message);
+  }
+  if (!c.session.running) return;
+  const turn = c.turn;
+  setTimeout(async () => {
+    if (chiefs.get(terminalId) !== c || turn !== c.turn) return; // it already ended, or was started again
+    const up = await ipcRenderer.invoke(IPC.LEAD_RESUME_CHECK, { terminalId }).catch(() => true);
+    if (up || chiefs.get(terminalId) !== c || turn !== c.turn) return;
+    c.session = chiefLink.createSession();
+    c.turn += 1;
+    render(terminalId);
+    notify.info('The Chief\'s last conversation could not be resumed. Press Start Chief to begin a new one.');
+  }, RESUME_CHECK_MS);
+}
+
 // ─── a server's terminal Chief ────────────────────────────
 
-/** One terminal Chief per connected server that holds this project's workspaces (T12) and has no conversation to offer. */
+/** One terminal Chief per connected server that holds this project's workspaces (T12) and whose Chief runs in a terminal. */
 async function ensureServers(projectPath) {
   let targets = [];
   try {
@@ -82,7 +153,8 @@ async function ensureServers(projectPath) {
       decorate(known.id, projectPath, t.host);
       continue;
     }
-    if (t.kind !== 'terminal') continue;
+    // A conversation there has no terminal. One moved to a terminal has the one its server opened.
+    if (t.kind !== 'terminal' && !inTerminal(chiefChats.machine(projectPath, t.serverKey))) continue;
     ensuring.add(key);
     try {
       const id = await manager.createTerminal({
@@ -114,6 +186,7 @@ function decorate(terminalId, projectPath, host) {
   if (!instance) return;
   const c = { projectPath, host, session: chiefLink.createSession(), turn: 0, mode: 'user-guided', notes: true, pending: [], els: {} };
   chiefs.set(terminalId, c);
+  const local = !serverKeyOf(terminalId);
 
   const root = instance.element;
   root.classList.add('chief-host');
@@ -123,13 +196,16 @@ function decorate(terminalId, projectPath, host) {
   overlay.innerHTML = `
     <div class="chief-card">
       <div class="chief-title">Chief</div>
-      <p class="chief-lede">Runs on ${escapeHtml(host)} and sees this project's terminals there — it keeps working while this Mac is away. Tells you what each agent is doing and passes your instructions to the right one.</p>
+      <p class="chief-lede">${local
+        ? 'Runs in this terminal and sees this project\'s terminals on this Mac. Tells you what each agent is doing and passes your instructions to the right one.'
+        : `Runs on ${escapeHtml(host)} and sees this project's terminals there — it keeps working while this Mac is away. Tells you what each agent is doing and passes your instructions to the right one.`}</p>
       <p class="chief-lede chief-update">Update Frame Server on ${escapeHtml(host)} to talk to the Chief on its own screen instead (Servers ▸ Update).</p>
       <div class="chief-modes" role="radiogroup" aria-label="Send mode">
         ${MODES.map((m) => `<button type="button" class="chief-mode" role="radio" data-mode="${m.id}" title="${escapeHtml(m.hint)}">${m.label}</button>`).join('')}
       </div>
       <p class="chief-mode-hint"></p>
       <button type="button" class="chief-start">Start Chief</button>
+      <button type="button" class="chief-back chief-back-link" title="Talk to the Chief on Frame's own screen again">Back to the conversation</button>
     </div>`;
   root.appendChild(overlay);
 
@@ -150,6 +226,12 @@ function decorate(terminalId, projectPath, host) {
   notesChip.type = 'button';
   notesChip.className = 'chief-mode-chip chief-notes-chip';
   topbar.appendChild(notesChip);
+
+  // Back to the conversation (chief-kind-switch): the same session, on Frame's screen again.
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'chief-mode-chip chief-back chief-back-chip';
+  topbar.appendChild(back);
 
   const cards = document.createElement('div');
   cards.className = 'chief-approvals';
@@ -176,7 +258,13 @@ function decorate(terminalId, projectPath, host) {
     <div class="chief-approval-head">This session is not connected to Frame</div>
     <div class="chief-approval-detail">Terminals and agents it starts will not appear in Frame. Exit it, then press Start Chief.</div>`;
 
-  c.els = { overlay, chip, notesChip, cards, queueBar, notice };
+  c.els = { overlay, chip, notesChip, back, cards, queueBar, notice };
+  for (const b of [back, overlay.querySelector('.chief-back-link')]) {
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      backToChat(terminalId);
+    });
+  }
   queueBar.querySelector('.chief-queue-start').addEventListener('click', (e) => { e.stopPropagation(); startQueueOn(terminalId); });
   queueBar.querySelector('.chief-queue-review').addEventListener('click', (e) => { e.stopPropagation(); if (ui && ui.showQueue) ui.showQueue(); });
   queueBar.querySelectorAll('.chief-queue-step').forEach((b) => b.addEventListener('click', (e) => {
@@ -227,15 +315,36 @@ function viewOf(terminalId) {
   return chiefLink.viewOf(c.session, { agent: !!lane.foreground && (isAgentProcess(lane.foreground) || !!lane.agentName) });
 }
 
+/** The way back to the conversation from this Chief terminal: whether there is one, and whether it waits for a turn. */
+function backOf(terminalId) {
+  const c = chiefs.get(terminalId);
+  const m = chiefChats.machine(c.projectPath, keyOfTerminal(terminalId));
+  // A server too old for the conversation has nowhere to go back to.
+  const canGoBack = !!m && !m.legacy;
+  return { canGoBack, coming: canGoBack && m.state.switching === 'chat' };
+}
+
+/** Everything a render depends on, to tell whether one is due. */
+const drawnOf = (terminalId) => JSON.stringify({ ...viewOf(terminalId), ...backOf(terminalId) });
+
 function render(terminalId) {
   const c = chiefs.get(terminalId);
   if (!c) return;
-  const { overlay, chip, notesChip } = c.els;
+  const { overlay, chip, notesChip, back } = c.els;
   const view = viewOf(terminalId);
-  c.drawn = JSON.stringify(view);
+  const { canGoBack, coming } = backOf(terminalId);
+  c.drawn = drawnOf(terminalId);
   overlay.hidden = !view.overlay;
   chip.hidden = !view.chief;
   notesChip.hidden = !view.chief;
+  overlay.querySelector('.chief-update').hidden = canGoBack;
+  overlay.querySelector('.chief-back-link').hidden = !canGoBack;
+  back.hidden = !view.chief || !canGoBack;
+  back.textContent = coming ? 'Coming back when the turn ends · Stay' : 'Back to the conversation';
+  back.classList.toggle('waiting', coming);
+  back.title = coming
+    ? 'The Chief goes back to the conversation as soon as this turn ends. Click to keep it in the terminal.'
+    : 'Continue this conversation on Frame\'s Chief screen. The terminal closes; the Chief keeps what it knows.';
   notesChip.textContent = c.notes ? 'Notes on' : 'Notes off';
   notesChip.classList.toggle('off', !c.notes);
   notesChip.title = c.notes
@@ -305,7 +414,7 @@ async function startQueue(projectPath = state.getProjectPath && state.getProject
   if (!projectPath) return;
   const key = chiefChats.selected(projectPath);
   const m = chiefChats.machine(projectPath, key);
-  if (m.kind === 'chat') {
+  if (!inTerminal(m)) {
     const r = await chiefChats.call(projectPath, key, 'queueStart');
     if (r.ok) openChief(projectPath, key);
     else notify.error(r.message || r.reason || 'The queue could not be started.');
@@ -334,14 +443,16 @@ async function setMode(terminalId, mode) {
   render(terminalId);
 }
 
-async function start(terminalId) {
+/** `resume`: Frame bringing back the Chief that ran in this terminal at the last quit; nothing saved is no error. */
+async function start(terminalId, { resume = false } = {}) {
   const c = chiefs.get(terminalId);
   if (!c || c.session.running || c.starting) return;
   const btn = c.els.overlay.querySelector('.chief-start');
   btn.disabled = true;
   c.starting = true; // the menu and the Start button come here too, past the disabled button
   try {
-    const res = await ipcRenderer.invoke(IPC.LEAD_START, { projectPath: c.projectPath, terminalId });
+    const res = await ipcRenderer.invoke(IPC.LEAD_START, { projectPath: c.projectPath, terminalId, ...(resume ? { resume } : {}) });
+    if (res && res.nothingToResume) return;
     if (!res || !res.ok) {
       notify.error(`Chief could not start: ${(res && res.error) || 'unknown error'}`);
       return;
@@ -350,7 +461,7 @@ async function start(terminalId) {
     c.session = chiefLink.started();
     c.turn += 1;
     render(terminalId);
-    manager.setActiveTerminal(terminalId);
+    if (!resume) manager.setActiveTerminal(terminalId); // a restore takes no focus
     manager.sendCommand(res.command, terminalId);
   } finally {
     btn.disabled = false;
@@ -374,13 +485,59 @@ function handleStart(terminalId) {
 async function startHere(terminalId, projectPath) {
   if (!ui.isViewingFrame()) ui.enterLane(terminalId);
   // Just adopted from a server, not drawn as a Chief yet.
-  if (!chiefs.has(terminalId)) await ensureServers(projectPath);
+  if (!chiefs.has(terminalId)) await (serverKeyOf(terminalId) ? ensureServers(projectPath) : ensureLocal(projectPath));
   const c = chiefs.get(terminalId);
   if (!c) { notify.info('The Chief terminal is not ready yet — try again in a moment.'); return; }
   const action = chiefLink.startAction(c.session);
   if (action === 'start') await start(terminalId);
   else if (action === 'running') notify.info(`The Chief is already running on ${c.host}.`);
   else notify.info('Something else is running in the Chief terminal. Exit it, then press Start Chief.');
+}
+
+/**
+ * "Back to the conversation": the same session, on Frame's screen again. Its
+ * host ends the terminal's Chief at its prompt; mid-turn it waits, and the
+ * same button takes the wait back.
+ */
+async function backToChat(terminalId) {
+  const c = chiefs.get(terminalId);
+  if (!c || c.switching) return;
+  const key = keyOfTerminal(terminalId);
+  const m = chiefChats.machine(c.projectPath, key);
+  if (!m || m.legacy) return;
+  c.switching = true;
+  try {
+    const r = await chiefChats.switchKind(c.projectPath, key, m.state.switching === 'chat' ? 'terminal' : 'chat');
+    if (r.ok === false) notify.error(r.message || 'The Chief could not go back to the conversation.');
+    else if (r.waiting) notify.info('The Chief goes back to the conversation when its turn ends.');
+  } finally {
+    c.switching = false;
+    if (chiefs.get(terminalId) === c) renderIfChanged(terminalId);
+  }
+}
+
+/**
+ * A Chief's state arrived: its terminal exists exactly while it runs in one,
+ * and the center follows a Chief that just moved, so the user stays with it.
+ */
+function followKind(projectPath, key) {
+  const m = chiefChats.machine(projectPath, key);
+  if (!m || m.legacy) return;
+  const at = `${projectPath}#${key}`;
+  const now = chiefChats.runsIn(m);
+  const before = ran.get(at);
+  ran.set(at, now);
+  if (now === 'terminal') {
+    (key === chiefChats.LOCAL ? ensureLocal(projectPath) : ensureServers(projectPath)).then(() => {
+      const id = chiefAt(projectPath, key);
+      if (id && chiefs.has(id)) renderIfChanged(id);
+      // It was a conversation a moment ago, and the user was looking at it.
+      if (before === 'chat' && id && projectPath === state.getProjectPath() && chiefScreen.isShown() && chiefChats.selected(projectPath) === key) ui.enterLane(id);
+    }).catch(() => {});
+    return;
+  }
+  // Its terminal was the one in front: the conversation takes its place.
+  if (before === 'terminal' && projectPath === state.getProjectPath() && surface === 'terminals' && chiefChats.selected(projectPath) === key) ui.showPanel('chief');
 }
 
 /** Session in / out of the Chief terminal, from the PTY's foreground process. */
@@ -397,7 +554,7 @@ function onForeground(terminalId, data) {
 
 /** Render only when the view changed: a render rebuilds the approval cards, dropping an edit in one. */
 function renderIfChanged(terminalId) {
-  if (JSON.stringify(viewOf(terminalId)) !== chiefs.get(terminalId).drawn) render(terminalId);
+  if (drawnOf(terminalId) !== chiefs.get(terminalId).drawn) render(terminalId);
 }
 
 /** Ask the Chief's host whether the running session is its Chief or something typed here. */
@@ -532,7 +689,7 @@ function onApprovals(payload) {
 function waitingAt(projectPath, m) {
   const terminals = terminalsOf(projectPath, m.serverKey);
   const own = { key: m.key, label: m.label, connected: m.connected };
-  if (m.kind === 'chat') return M.waitingOn(m, terminals).map((d) => ({ ...d, ...own }));
+  if (!inTerminal(m)) return M.waitingOn(m, terminals).map((d) => ({ ...d, ...own }));
   const c = chiefs.get(chiefAt(projectPath, m.key));
   if (!c) return [];
   // Its records name terminals by this window's ids.
@@ -584,9 +741,9 @@ function announce(projectPath, m, d) {
 /** Where the Chief can run for this project: this Mac, then each connected server that holds its workspaces. */
 const locationsFor = (projectPath) => chiefChats.machines(projectPath);
 
-/** A server's terminal Chief, if this window has it. */
+/** A machine's Chief terminal ('local' or a server's key), if this window has it. */
 function chiefAt(projectPath, key) {
-  const found = manager.getTerminalsInScope(projectPath, 'main').find((t) => t.lead && serverKeyOf(t.id) === key);
+  const found = manager.getTerminalsInScope(projectPath, 'main').find((t) => t.lead && keyOfTerminal(t.id) === key);
   return found ? found.id : null;
 }
 
@@ -597,10 +754,11 @@ const CHECK = '<svg class="sidebar-project-menu-item-check" width="13" height="1
 /** What one machine's Chief does now and how much waits there: `{ text, tone, pulse, waiting }`. */
 function chiefSummary(projectPath, m) {
   const waiting = waitingAt(projectPath, m).length;
-  if (m.kind === 'chat') return { ...M.machineLine(m, waiting), waiting };
+  if (!inTerminal(m)) return { ...M.machineLine(m, waiting), waiting };
+  if (!m.connected || m.state.switching) return { ...M.machineLine(m, waiting), waiting }; // away, or on its way back
   const id = chiefAt(projectPath, m.key);
   const running = !!id && chiefs.has(id) && viewOf(id).chief;
-  return { text: running ? 'Running' : 'Not started', tone: running ? 'working' : 'off', pulse: false, waiting };
+  return { text: running ? 'Running in a terminal' : 'Not started', tone: running ? 'working' : 'off', pulse: false, waiting };
 }
 
 // What the sidebar's Needs you reads (sidebar-redesign-agent-desk D13): the
@@ -773,11 +931,30 @@ function openSelected() {
   return projectPath ? openChief(projectPath, chiefChats.selected(projectPath)) : null;
 }
 
-/** Show the Chief at `key` ('local' or a server key): its screen, or the terminal of a server without one. */
-async function openChief(projectPath, key) {
+/**
+ * The default kind from Frame Settings, for a Chief nobody chose a kind for
+ * (chief-kind-switch): applied when the user opens it, as an ordinary switch,
+ * and once per window. A Chief with its own choice keeps it.
+ */
+async function applyDefaultKind(projectPath, key) {
   const m = chiefChats.machine(projectPath, key);
+  const at = `${projectPath}#${key}`;
+  if (!m || m.legacy || !m.connected || m.state.chosen || m.state.switching || defaulted.has(at) || inTerminal(m)) return;
+  let wanted = null;
+  try { wanted = await ipcRenderer.invoke(IPC.GET_USER_SETTING, DEFAULT_KIND_KEY); } catch (_) { return; }
+  if (wanted !== 'terminal') return;
+  defaulted.add(at);
+  const r = await chiefChats.switchKind(projectPath, key, 'terminal');
+  if (r.ok === false) notify.error(`The Chief stays a conversation for now: ${r.message || 'it could not move to a terminal.'}`);
+  else if (r.waiting) notify.info('The Chief continues in a terminal when its turn ends (your default in Frame Settings).');
+}
+
+/** Show the Chief at `key` ('local' or a server key): its screen, or its terminal when it runs in one. */
+async function openChief(projectPath, key) {
   chiefChats.select(projectPath, key);
-  if (!m || m.kind === 'chat') {
+  await applyDefaultKind(projectPath, key);
+  const m = chiefChats.machine(projectPath, key);
+  if (!m || !inTerminal(m)) {
     ui.showPanel('chief');
     return;
   }
@@ -786,10 +963,11 @@ async function openChief(projectPath, key) {
     const ws = require('./workspaceSection');
     if (ws.selectedWorkspace && ws.selectedWorkspace()) ws.select(null);
   } catch (_) { /* no workspace list */ }
-  await ensureServers(projectPath);
+  await (key === chiefChats.LOCAL ? ensureLocal(projectPath) : ensureServers(projectPath));
   const id = chiefAt(projectPath, key);
   if (id) ui.enterLane(id);
-  else notify.error(`The Chief on ${m.label} could not be opened — is the server connected?`);
+  else if (m.legacy || key !== chiefChats.LOCAL) notify.error(`The Chief on ${m.label} could not be opened — is the server connected?`);
+  else ui.showPanel('chief'); // its terminal is not there: the screen says where it runs and offers the way back
 }
 
 function onDocClickForNav(e) {
@@ -820,6 +998,7 @@ function init(multiTerminalUI) {
   chiefScreen.init();
   chiefChats.onChange(({ projectPath, key, what }) => {
     if (what === 'event') return;
+    if (what === 'state') followKind(projectPath, key);
     if (what === 'state' || what === 'pending') { onWaiting(projectPath, key); return; }
     renderNav();
     if (what === 'machines') peek.draw(); // a card of a server that went away cannot be decided now
@@ -845,9 +1024,18 @@ function init(multiTerminalUI) {
     for (const id of chiefs.keys()) checkLink(id);
   }, LINK_CHECK_MS);
 
-  // Its server was removed or its shell exited: it comes back with the next
-  // connect or project open.
-  ipcRenderer.on(IPC.TERMINAL_DESTROYED, (event, { terminalId } = {}) => chiefs.delete(terminalId));
+  // A server's: its server was removed or its shell exited; it comes back
+  // with the next connect or project open. This Mac's: the shell itself ended
+  // (`exit`), so a fresh one opens — unless the Chief went back to the
+  // conversation, which is why its terminal closed (ensureLocal looks).
+  ipcRenderer.on(IPC.TERMINAL_DESTROYED, (event, { terminalId } = {}) => {
+    const c = chiefs.get(terminalId);
+    if (!c) return;
+    chiefs.delete(terminalId);
+    if (serverKeyOf(terminalId)) return;
+    ipcRenderer.send(IPC.LEAD_STOP, { terminalId });
+    setTimeout(() => ensureLocal(c.projectPath), 300);
+  });
 
   // A server came up: once its terminals are adopted, make sure it has its Chief.
   ipcRenderer.on(IPC.SERVER_STATUS_CHANGED, () => {
@@ -875,4 +1063,4 @@ function init(multiTerminalUI) {
   require('./queueView').onChange(() => { for (const id of chiefs.keys()) renderQueueBar(id); });
 }
 
-module.exports = { init, handleStart, ensureServers, setSurface, tabState, togglePeek, openSelected, openChief, openPending, pendingCount, onChange, startQueue, _chiefs: chiefs };
+module.exports = { init, handleStart, ensureServers, ensureLocal, setSurface, tabState, togglePeek, openSelected, openChief, openPending, pendingCount, onChange, startQueue, _chiefs: chiefs };

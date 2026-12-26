@@ -17287,6 +17287,7 @@
         "init",
         "handleStart",
         "ensureServers",
+        "ensureLocal",
         "setSurface",
         "tabState",
         "togglePeek",
@@ -17317,20 +17318,35 @@
       ],
       "functions": {
         "escapeHtml": {
-          "line": 63,
+          "line": 76,
           "params": [
             "s"
           ]
         },
-        "ensureServers": {
-          "line": 70,
+        "ensureLocal": {
+          "line": 87,
           "params": [
             "projectPath"
           ],
-          "purpose": "One terminal Chief per connected server that holds this project's workspaces (T12) and has no conversation to offer."
+          "purpose": "The Chief terminal of a project whose Chief runs in a terminal on this"
+        },
+        "resumeSaved": {
+          "line": 115,
+          "params": [
+            "terminalId",
+            "projectPath"
+          ],
+          "purpose": "Bring back the conversation the Chief had in its terminal when Frame quit,"
+        },
+        "ensureServers": {
+          "line": 141,
+          "params": [
+            "projectPath"
+          ],
+          "purpose": "One terminal Chief per connected server that holds this project's workspaces (T12) and whose Chief runs in a terminal."
         },
         "decorate": {
-          "line": 111,
+          "line": 183,
           "params": [
             "terminalId",
             "projectPath",
@@ -17338,94 +17354,118 @@
           ]
         },
         "refreshPending": {
-          "line": 215,
+          "line": 303,
           "params": [
             "projectPath"
           ],
           "purpose": "Approvals asked while this window could not see them (reload, a server reconnect)."
         },
         "viewOf": {
-          "line": 223,
+          "line": 311,
           "params": [
             "terminalId"
           ],
           "purpose": "What this Chief terminal shows now: `{ overlay, chief, notice }` (shared/chiefLink)."
         },
+        "backOf": {
+          "line": 319,
+          "params": [
+            "terminalId"
+          ],
+          "purpose": "The way back to the conversation from this Chief terminal: whether there is one, and whether it waits for a turn."
+        },
         "render": {
-          "line": 230,
+          "line": 330,
           "params": [
             "terminalId"
           ]
         },
         "queueFor": {
-          "line": 261,
+          "line": 370,
           "params": [
             "terminalId"
           ],
           "purpose": "This Chief's machine's items and parallel limit, from the Queue view's data."
         },
         "renderQueueBar": {
-          "line": 267,
+          "line": 376,
           "params": [
             "terminalId"
           ]
         },
         "startQueueOn": {
-          "line": 287,
+          "line": 396,
           "params": [
             "terminalId"
           ]
         },
         "stepParallel": {
-          "line": 297,
+          "line": 406,
           "params": [
             "terminalId",
             "delta"
           ]
         },
         "startQueue": {
-          "line": 304,
+          "line": 413,
           "params": [
             "projectPath = state.getProjectPath && state.getProjectPath("
           ],
           "purpose": "The palette's \"Start queue\": the Chief at the sidebar's selected location."
         },
         "setNotes": {
-          "line": 319,
+          "line": 428,
           "params": [
             "terminalId",
             "on"
           ]
         },
         "setMode": {
-          "line": 328,
+          "line": 437,
           "params": [
             "terminalId",
             "mode"
           ]
         },
         "start": {
-          "line": 337,
+          "line": 447,
           "params": [
-            "terminalId"
-          ]
+            "terminalId",
+            "{ resume = false } = {}"
+          ],
+          "purpose": "`resume`: Frame bringing back the Chief that ran in this terminal at the last quit; nothing saved is no error."
         },
         "handleStart": {
-          "line": 367,
+          "line": 478,
           "params": [
             "terminalId"
           ],
           "purpose": "A start action (the Start button, the menu's Start item) aimed at"
         },
         "startHere": {
-          "line": 374,
+          "line": 485,
           "params": [
             "terminalId",
             "projectPath"
           ]
         },
+        "backToChat": {
+          "line": 502,
+          "params": [
+            "terminalId"
+          ],
+          "purpose": "\"Back to the conversation\": the same session, on Frame's screen again. Its"
+        },
+        "followKind": {
+          "line": 523,
+          "params": [
+            "projectPath",
+            "key"
+          ],
+          "purpose": "A Chief's state arrived: its terminal exists exactly while it runs in one,"
+        },
         "onForeground": {
-          "line": 387,
+          "line": 544,
           "params": [
             "terminalId",
             "data"
@@ -17433,55 +17473,55 @@
           "purpose": "Session in / out of the Chief terminal, from the PTY's foreground process."
         },
         "renderIfChanged": {
-          "line": 399,
+          "line": 556,
           "params": [
             "terminalId"
           ],
           "purpose": "Render only when the view changed: a render rebuilds the approval cards, dropping an edit in one."
         },
         "checkLink": {
-          "line": 404,
+          "line": 561,
           "params": [
             "terminalId"
           ],
           "purpose": "Ask the Chief's host whether the running session is its Chief or something typed here."
         },
         "approvalTitle": {
-          "line": 420,
+          "line": 577,
           "params": [
             "rec"
           ],
           "purpose": "\"Send to 1st Terminal (blue)\", \"Answer 2nd Terminal (Project folder)\": the"
         },
         "terminalLabel": {
-          "line": 430,
+          "line": 587,
           "params": [
             "id"
           ],
           "purpose": "The name the user sees for a terminal, else its id."
         },
         "approvalDetail": {
-          "line": 436,
+          "line": 593,
           "params": [
             "rec"
           ],
           "purpose": "One line on what a non-message action will do (a start: where it runs, its terminal)."
         },
         "renderCards": {
-          "line": 457,
+          "line": 614,
           "params": [
             "terminalId"
           ]
         },
         "onApprovals": {
-          "line": 518,
+          "line": 675,
           "params": [
             "payload"
           ],
           "purpose": "main → renderer: a Chief's pending approvals changed."
         },
         "waitingAt": {
-          "line": 532,
+          "line": 689,
           "params": [
             "projectPath",
             "m"
@@ -17489,14 +17529,14 @@
           "purpose": "One machine's: the conversation's own list, or its terminal Chief's cards."
         },
         "waitingAll": {
-          "line": 543,
+          "line": 700,
           "params": [
             "projectPath"
           ],
           "purpose": "Everything waiting on the user across the project's Chiefs, oldest first."
         },
         "openTarget": {
-          "line": 548,
+          "line": 705,
           "params": [
             "d",
             "id"
@@ -17504,7 +17544,7 @@
           "purpose": "Go to the terminal a card is about."
         },
         "onWaiting": {
-          "line": 555,
+          "line": 712,
           "params": [
             "projectPath",
             "key"
@@ -17512,7 +17552,7 @@
           "purpose": "The list at one machine changed: the row and its popover follow, and something new is announced."
         },
         "announce": {
-          "line": 571,
+          "line": 728,
           "params": [
             "projectPath",
             "m",
@@ -17520,15 +17560,15 @@
           ]
         },
         "chiefAt": {
-          "line": 588,
+          "line": 745,
           "params": [
             "projectPath",
             "key"
           ],
-          "purpose": "A server's terminal Chief, if this window has it."
+          "purpose": "A machine's Chief terminal ('local' or a server's key), if this window has it."
         },
         "chiefSummary": {
-          "line": 598,
+          "line": 755,
           "params": [
             "projectPath",
             "m"
@@ -17536,16 +17576,16 @@
           "purpose": "What one machine's Chief does now and how much waits there: `{ text, tone, pulse, waiting }`."
         },
         "onChange": {
-          "line": 611,
+          "line": 769,
           "params": [
             "fn"
           ]
         },
         "emitChange": {
-          "line": 616
+          "line": 774
         },
         "pendingCount": {
-          "line": 627,
+          "line": 785,
           "params": [
             "projectPath",
             "{ besidesAgents = false } = {}"
@@ -17553,14 +17593,14 @@
           "purpose": "Things waiting on the user across `projectPath`'s Chiefs, on every machine."
         },
         "openPending": {
-          "line": 632,
+          "line": 790,
           "params": [
             "projectPath"
           ],
           "purpose": "Open the Chief the oldest waiting thing is at, else the one at the remembered machine."
         },
         "badgeHtml": {
-          "line": 638,
+          "line": 796,
           "params": [
             "n",
             "className",
@@ -17569,64 +17609,72 @@
           "purpose": "The number on the row, in the strip and on the tab: a click decides right there. `at` as peekAt."
         },
         "togglePeek": {
-          "line": 644,
+          "line": 802,
           "params": [
             "at"
           ],
           "purpose": "A number was clicked: the popover opens at it, moves to it, or closes."
         },
         "peekAnchor": {
-          "line": 653,
+          "line": 811,
           "purpose": "Where the popover stands: at its number, else at what opens the Chief there; the other place when that one is not on screen."
         },
         "renderNav": {
-          "line": 669,
+          "line": 827,
           "purpose": "The sidebar's Chief row (sidebar-redesign-agent-desk): a row you open, not"
         },
         "chiefIsOpen": {
-          "line": 746,
+          "line": 904,
           "params": [
             "projectPath"
           ],
           "purpose": "The Chief is what the center shows: its screen, or a server's terminal Chief in front."
         },
         "setSurface": {
-          "line": 753,
+          "line": 911,
           "params": [
             "next"
           ],
           "purpose": "What the center shows now (multiTerminalUI, and projectListUI with its own rows)."
         },
         "tabState": {
-          "line": 760,
+          "line": 918,
           "purpose": "The Chief tab beside Home (terminalTabBar draws it), or null without a project."
         },
         "openSelected": {
-          "line": 771,
+          "line": 929,
           "purpose": "The Chief of the remembered machine."
         },
-        "openChief": {
-          "line": 777,
+        "applyDefaultKind": {
+          "line": 939,
           "params": [
             "projectPath",
             "key"
           ],
-          "purpose": "Show the Chief at `key` ('local' or a server key): its screen, or the terminal of a server without one."
+          "purpose": "The default kind from Frame Settings, for a Chief nobody chose a kind for"
+        },
+        "openChief": {
+          "line": 953,
+          "params": [
+            "projectPath",
+            "key"
+          ],
+          "purpose": "Show the Chief at `key` ('local' or a server key): its screen, or its terminal when it runs in one."
         },
         "onDocClickForNav": {
-          "line": 795,
+          "line": 973,
           "params": [
             "e"
           ]
         },
         "init": {
-          "line": 806,
+          "line": 984,
           "params": [
             "multiTerminalUI"
           ]
         },
         "serverKeyOf": {
-          "line": 61,
+          "line": 71,
           "params": [
             "id"
           ]
@@ -17641,29 +17689,35 @@
           "LEAD_ANSWERED"
         ],
         "emits": [
+          "LEAD_STOP",
           "LEAD_STOP"
         ]
       },
-      "sizeBytes": 42857,
+      "sizeBytes": 52708,
       "extraction": {
         "status": "parsed"
       },
       "provenance": {
         "description": "77b24caeeca93fd8",
         "purposes": {
+          "applyDefaultKind": "d8b9c9653fe2c114",
           "approvalDetail": "3d80055e451b4a60",
           "approvalTitle": "ca83c6a2b7c7f6a3",
+          "backOf": "c46b8351898d07cf",
+          "backToChat": "a677e2a8b27db464",
           "badgeHtml": "8c7b47864eb5268d",
           "checkLink": "8b265700b513afc0",
-          "chiefAt": "ae286b0cb55d904b",
+          "chiefAt": "28547fbd3f54bfc3",
           "chiefIsOpen": "26df87a532e70102",
           "chiefSummary": "17defcee4b14a0a3",
-          "ensureServers": "fa5fc153dbdcf5c8",
+          "ensureLocal": "80607e76e01666a8",
+          "ensureServers": "47b3391ddd692dc3",
+          "followKind": "eaf70bb216902881",
           "handleStart": "953aa81900bf692d",
           "onApprovals": "5314df977e368d65",
           "onForeground": "8e1a7370ecc62891",
           "onWaiting": "85afae4bcc022863",
-          "openChief": "b4cc1247999cb508",
+          "openChief": "178773a47c51ad7e",
           "openPending": "d3fff24935fd9184",
           "openSelected": "ef37642450e47cf9",
           "openTarget": "5093e7cd5b4f2639",
@@ -17673,7 +17727,9 @@
           "refreshPending": "42dadb6ef3cbe71f",
           "renderIfChanged": "70f4008f72fec373",
           "renderNav": "3755e07c9a2bf58c",
+          "resumeSaved": "72cd65f693393f7d",
           "setSurface": "af7ff0016e06840f",
+          "start": "855b354e8d95ef2b",
           "startQueue": "d7bd2eb9f33eb845",
           "tabState": "92db706de0ed9154",
           "terminalLabel": "218507a62d065a1b",
@@ -30376,7 +30432,7 @@
       "exports": [],
       "depends": [],
       "functions": {},
-      "sizeBytes": 10663,
+      "sizeBytes": 11503,
       "extraction": {
         "status": "unsupported",
         "reason": "no-extractor"
@@ -46161,7 +46217,7 @@
     },
     "test/chiefStart.test": {
       "file": "test/chiefStart.test.js",
-      "description": "Frame's own start actions on a server's Chief terminal (this Mac's Chief is",
+      "description": "Frame's own start actions on a Chief terminal — a server's, or this Mac's",
       "exports": [],
       "depends": [
         "node:test",
@@ -46175,16 +46231,24 @@
       ],
       "functions": {
         "fakeElement": {
-          "line": 31
+          "line": 36
         },
         "terminal": {
-          "line": 100,
+          "line": 108,
           "params": [
             "extra = {}"
           ]
         },
+        "openProject": {
+          "line": 252,
+          "params": [
+            "startReply",
+            "{ up = true } = {}"
+          ],
+          "purpose": "A project this window has not seen, whose Chief runs in a terminal on this"
+        },
         "dispatched": {
-          "line": 237,
+          "line": 421,
           "params": [
             "id",
             "state",
@@ -46193,14 +46257,15 @@
           "purpose": "Dispatch `prompt` to a lane where an agent already runs; returns what was typed there."
         }
       },
-      "sizeBytes": 13301,
+      "sizeBytes": 22699,
       "extraction": {
         "status": "parsed"
       },
       "provenance": {
-        "description": "a6bc2a2ff3c039a4",
+        "description": "6ddfe18f1631f87f",
         "purposes": {
-          "dispatched": "30d1a2e43923ed6b"
+          "dispatched": "30d1a2e43923ed6b",
+          "openProject": "6143bdc05f9088b1"
         }
       }
     },
@@ -57214,6 +57279,6 @@
       "truncated": false,
       "samples": []
     },
-    "revision": "a76ec0a23b05d54e3360da6f339632e747f4d839970dbfd0275fc4fe35a81feb"
+    "revision": "f4a367a058e8e823357ecdd34ada3201b67fc782d23f0b0037e181ce6c89d472"
   }
 }

@@ -1,6 +1,6 @@
 /* ==================== CHIEF (lead-agent spec) ==================== */
-/* The Chief's row in the sidebar, and the terminal Chief of a server without
-   the conversation: a Start overlay over the terminal until its Claude session
+/* The Chief's row in the sidebar, and a Chief that runs in its terminal (by
+   the user's choice, or on a server without the conversation): a Start overlay over the terminal until its Claude session
    runs, a mode chip while it does, and approval cards stacked at the top
    right. The Chief's own screen is chief-screen.css. Tokens only. */
 
@@ -135,6 +135,44 @@
 .chief-notes-chip.off {
   color: var(--text-muted);
   border-style: dashed;
+}
+
+/* Back to the conversation (chief-kind-switch): left of the chips while the
+   session runs, and a quiet second action under Start Chief. */
+.chief-back-chip {
+  color: var(--text-secondary);
+}
+
+.chief-back-chip:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* It waits for the Chief's turn to end; a click keeps the Chief here. */
+.chief-back-chip.waiting {
+  color: var(--warning-ink);
+  border-color: var(--warning);
+  border-style: dashed;
+}
+
+.chief-back-link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.chief-back-link:hover {
+  color: var(--text-primary);
+}
+
+.chief-back-link[hidden] {
+  display: none;
 }
 
 .chief-approvals {
