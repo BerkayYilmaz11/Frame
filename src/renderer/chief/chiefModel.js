@@ -218,6 +218,8 @@ function timeline(items, { terminals = [], gaps = [], cleared = false } = {}) {
       } else rows.push({ key: item.key, kind: 'user', text: item.text, at: item.at });
     } else if (item.kind === 'agent') rows.push({ key: item.key, kind: 'agent', text: item.text });
     else if (item.kind === 'host') {
+      // The Chief ran in a terminal meanwhile (chief-kind-switch): one line for the gap, nothing of what was said there.
+      if (item.name === 'terminal') { rows.push({ key: item.key, kind: 'gap', text: 'Continued in a terminal', from: str(obj(item.data).from) || null, to: str(obj(item.data).to) || null }); continue; }
       if (item.name !== 'decision') continue;
       const problem = told.get(item.key);
       rows.push({ key: item.key, kind: 'decision', at: item.at, ...decisionLine(item.data, terminals), ...(problem ? { detail: problem, failed: true } : {}) });
@@ -341,9 +343,15 @@ function matrix() {
 
 const modeName = (mode) => (mode === MODES.AUTO ? 'Full auto' : 'User-guided');
 
+/** How a machine's Chief runs: a conversation here, or in a terminal (by choice, or a server too old for the conversation). */
+const kindOf = (machine) => (obj(machine).legacy || obj(obj(machine).state).kind === 'terminal' ? 'terminal' : 'chat');
+
 /** The Chief's state in a word or two, and the color of its dot. */
 function statusLine(state, waiting = 0) {
-  const s = obj(state).status;
+  const { status: s, kind, switching } = obj(state);
+  if (switching === 'terminal') return { text: 'Moving to a terminal', tone: 'working', pulse: true };
+  if (switching === 'chat') return { text: 'Coming back', tone: 'working', pulse: true };
+  if (kind === 'terminal') return { text: 'In a terminal', tone: 'off', pulse: false };
   if (s === 'starting') return { text: 'Starting', tone: 'working', pulse: true };
   if (s === 'working' && waiting) return { text: 'Waiting on you', tone: 'approval', pulse: false };
   if (s === 'working') return { text: 'Working', tone: 'working', pulse: true };
@@ -361,8 +369,23 @@ function machineLine(machine, waiting = 0) {
 /** Frame is trying by itself. Anything else (disconnected, a login refused) waits for the user. */
 const isRetrying = (machine) => ['connecting', 'reconnecting', 'installing', 'connected'].includes(machine.link);
 
+/**
+ * The Chief is on its way to the other kind and waits for a turn to end
+ * (chief-kind-switch): what to say, and the words on the way out. Null when
+ * nothing waits.
+ */
+function switchNotice(machine) {
+  const { switching, kind } = obj(obj(machine).state);
+  if (switching === 'terminal' && kind !== 'terminal') return { text: 'The Chief continues in a terminal when this turn ends.', undo: 'Stay here', to: 'chat' };
+  if (switching === 'chat' && kind === 'terminal') return { text: 'The Chief comes back here when its turn in the terminal ends.', undo: 'Stay in the terminal', to: 'terminal' };
+  return null;
+}
+
 /** Why nothing can be written to a machine's Chief now, or null. */
 function lockedText(machine) {
+  if (machine.connected && !machine.legacy && obj(machine.state).kind === 'terminal') {
+    return `The Chief runs in a terminal${machine.serverKey ? ` on ${machine.label}` : ''}. Write to it there, or bring it back to the conversation.`;
+  }
   if (machine.connected) return null;
   const goesOn = !!obj(machine.state).sessionId; // one that was never started does nothing there
   return isRetrying(machine)
@@ -412,5 +435,5 @@ function queueOf(payload, { projectPath, serverKey = null }) {
 
 module.exports = {
   MODES, GROUPS, terminalLabel, targetLabel, linkTerminals, toolLine, noteLines, decisionLine, timeline, clearedRows, decision,
-  answerOptions, answerButton, waitingOn, matrix, modeName, statusLine, machineLine, lockedText, agentGroups, agentsLine, queueOf,
+  answerOptions, answerButton, waitingOn, matrix, modeName, statusLine, machineLine, lockedText, kindOf, switchNotice, agentGroups, agentsLine, queueOf,
 };

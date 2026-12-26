@@ -36,13 +36,17 @@ A Frame running **from source** (development) cannot use a release package. Inst
 Frame Server's terminals end with it: on an update, a reboot or a crash. When it starts again it brings back, with no desktop connected:
 
 - the Claude Code and Codex sessions that were running, each with its conversation, in the terminal's project, workspace and folder;
-- each project's running Chief, with its conversation, Frame's tools and its send mode.
+- each project's running Chief, with its conversation, Frame's tools and its send mode. This is a Chief that runs in a terminal; one that runs as a conversation has no terminal and continues with your next message.
 
 It opens the terminals at once and resumes one session after the other, Chiefs first. It only resumes: no prompt is sent, no question is answered, and the queue is not started. An agent that was in the middle of a turn waits for you. Codex may still show that turn as "Working"; nothing is running, press Esc.
 
 Not brought back: sessions you exited or whose terminal you closed, sessions of archived or missing workspaces, sessions with no message yet, and other programs. A session that cannot be resumed leaves a normal terminal; for the Chief, **Start Chief** is there.
 
 If Frame Server ends unexpectedly three times within an hour, it stops resuming by itself. The terminals open with the resume command typed but not run, so press Enter in the ones you want; **Start Chief** continues the Chief's conversation. A clean stop, an update or an hour without a crash ends this.
+
+### The Chief's two kinds
+
+A server's Chief is a conversation on Frame's Chief screen, or Claude in a terminal on the server. **Continue in a terminal** (the Chief's ⋯ menu) and **Back to the conversation** (beside the terminal's mode chip) move the same session between the two; Frame Server ends the one and resumes the other, at the end of the Chief's turn. In the terminal you can type `/remote-control` to steer the Chief from your phone; Frame Server never starts it or answers its prompts. The kind is kept per project on the server, so it is the same from every desktop and after a restart. Switching needs this version on the server: an older one keeps the kind it has, and the desktop says so.
 
 Limits:
 

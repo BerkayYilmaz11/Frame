@@ -2018,6 +2018,29 @@
           </div>
         </div>
 
+        <!-- Chief (chief-kind-switch spec). How a Chief that has no choice of
+             its own runs when it is opened: Frame's conversation screen, or
+             Claude in a terminal. Stored as chief-default-kind
+             (src/shared/chiefKind.js); a Chief moved by hand keeps its kind. -->
+        <div class="settings-section">
+          <h4 class="settings-section-title">Chief</h4>
+          <div class="settings-row">
+            <div class="settings-row-text">
+              <label class="settings-row-label" for="settings-chief-kind">Chief runs as</label>
+              <p class="settings-row-desc">
+                A conversation on Frame's own screen, or Claude in a terminal, where
+                you can type /remote-control to steer it from your phone. Applies when
+                you open a Chief you have not moved yourself; any Chief can be switched
+                from its &#8943; menu at any time.
+              </p>
+            </div>
+            <select class="settings-select" id="settings-chief-kind" aria-label="Chief runs as">
+              <option value="chat">Conversation</option>
+              <option value="terminal">Terminal</option>
+            </select>
+          </div>
+        </div>
+
         <div class="settings-section">
           <!-- If the analytics UI is switched off (src/shared/analyticsUi.js) the
                two analytics rows are hidden and the title reads "Privacy". -->

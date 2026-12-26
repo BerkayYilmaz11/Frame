@@ -22,7 +22,8 @@ async function open(server, storage = {}) {
   const ipcRenderer = {
     on: (ch, fn) => { on[ch] = fn; },
     invoke: async (ch, r) => {
-      if (ch === IPC.CHIEF_MACHINES) return [{ serverKey: null, label: 'This Mac', kind: 'chat', connected: true }, { serverKey: 'k1', label: 'devbox', kind: 'chat', connected: server.up, link: server.up ? 'connected' : 'reconnecting' }];
+      if (ch === IPC.CHIEF_MACHINES) return [{ serverKey: null, label: 'This Mac', kind: 'chat', connected: true }, { serverKey: 'k1', label: 'devbox', kind: server.legacy ? 'terminal' : 'chat', connected: server.up, link: server.up ? 'connected' : 'reconnecting' }];
+      if (r.method === 'switch') { (server.asked = server.asked || []).push([r.serverKey, r.kind]); return server.answer || { ok: true, kind: r.kind }; }
       if (!r.serverKey) return { state: { status: 'none', sessionId: null } };
       if (!server.up) return { ok: false, reason: 'offline', message: 'offline' };
       const state = { status: 'idle', sessionId: server.log.length ? server.log.at(-1).sessionId : null };
@@ -127,4 +128,53 @@ test('a server on an older version clears as it always did', async (t) => {
   assert.equal(w.m().keeps, false);
   w.now({ status: 'none', sessionId: null });
   assert.deepEqual([w.m().earlier, w.m().events], [[], []]);
+});
+
+// ─── the kind (chief-kind-switch T07) ──────────────────────
+
+test('a Chief is a conversation until its host says otherwise; the kind, the choice and a waiting switch come with its state', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const w = await open({ up: true, log: [event(1)] });
+  const m = w.m();
+  assert.deepEqual([m.legacy, m.state.kind, m.state.chosen, m.state.switching, w.chats.runsIn(m)], [false, 'chat', false, null, 'chat'], 'a host from before the kind says nothing of it');
+  w.now({ status: 'working', sessionId: 's1', kind: 'chat', chosen: false, switching: 'terminal' });
+  assert.deepEqual([w.m().state.switching, w.chats.runsIn(w.m())], ['terminal', 'chat'], 'not there yet');
+  w.now({ status: 'stopped', sessionId: 's1', kind: 'terminal', chosen: true, switching: null });
+  assert.deepEqual([w.m().state.kind, w.m().state.chosen, w.chats.runsIn(w.m()), w.m().kind], ['terminal', true, 'terminal', 'chat'], 'Frame still reaches it as a conversation\'s host');
+  w.now({ status: 'stopped', sessionId: 's1', kind: 'tty' });
+  assert.equal(w.m().state.kind, 'chat', 'an unknown kind is a conversation');
+  assert.equal(w.chats.runsIn(null), 'chat');
+});
+
+test('switchKind asks the Chief\'s own machine and knows the answer before its state arrives', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const server = { up: true, log: [event(1)] };
+  const w = await open(server);
+  const seen = [];
+  w.chats.onChange((c) => seen.push([c.key, c.what]));
+  assert.deepEqual(await w.chats.switchKind(P, 'k1', 'terminal'), { ok: true, kind: 'terminal' });
+  assert.deepEqual(server.asked, [['k1', 'terminal']]);
+  assert.deepEqual([w.m().state.kind, w.m().state.chosen, seen.at(-1)], ['terminal', true, ['k1', 'state']]);
+
+  server.answer = { ok: true, waiting: true };
+  assert.deepEqual(await w.chats.switchKind(P, 'k1', 'chat'), { ok: true, waiting: true });
+  assert.equal(w.m().state.kind, 'terminal', 'a switch that waits has not happened');
+  server.answer = { ok: false, reason: 'draft', message: 'There is an unsent message.' };
+  assert.equal((await w.chats.switchKind(P, 'k1', 'chat')).message, 'There is an unsent message.');
+  assert.equal(w.m().state.kind, 'terminal');
+
+  await w.chats.switchKind(P, w.chats.LOCAL, 'terminal');
+  assert.deepEqual(server.asked.at(-1), [null, 'terminal'], 'this Mac\'s');
+  assert.equal((await w.chats.switchKind(P, 'gone', 'chat')).ok, false);
+});
+
+test('a server too old for the conversation runs its Chief in a terminal and has nothing to switch', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const server = { up: true, legacy: true, log: [] };
+  const w = await open(server);
+  assert.deepEqual([w.m().kind, w.m().legacy, w.chats.runsIn(w.m())], ['terminal', true, 'terminal']);
+  const r = await w.chats.switchKind(P, 'k1', 'chat');
+  assert.deepEqual([r.ok, r.reason], [false, 'outdated']);
+  assert.match(r.message, /devbox[\s\S]*too old[\s\S]*Servers ▸ Update/);
+  assert.equal(server.asked, undefined, 'it is not even asked');
 });

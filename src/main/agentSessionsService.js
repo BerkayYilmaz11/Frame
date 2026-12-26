@@ -52,6 +52,7 @@ module.exports = {
   init,
   shutdown,
   start: withHost((h, request) => h.start(request), Promise.resolve(UNAVAILABLE)),
+  adopt: withHost((h, request) => h.adopt(request), UNAVAILABLE),
   send: withHost((h, id, text, options) => h.send(id, text, options), UNAVAILABLE),
   stop: withHost((h, id) => h.stop(id), Promise.resolve(UNAVAILABLE)),
   resume: withHost((h, id, refresh) => h.resume(id, refresh), Promise.resolve(UNAVAILABLE)),

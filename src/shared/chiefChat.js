@@ -9,6 +9,7 @@
  */
 
 const crypto = require('crypto');
+const { chosen: chosenKind } = require('./chiefKind');
 
 /** The host name of these sessions in the session layer. */
 const HOST = 'chief';
@@ -117,9 +118,12 @@ function prefaceFor(knownKey, role) {
 
 // ─── the store ──────────────────────────────────────────────
 //
-// { version: 1, chats: { [projectPath]: { sessionId, startedAt, roleKey, held?, earlier? } } }
+// { version: 1, chats: { [projectPath]: { sessionId, startedAt, roleKey, held?, earlier?, kind?, since?, moved? } } }
 // `earlier`: the sessions before each time the context was cleared, oldest
 // first. Their messages stay in the session layer's logs.
+// `kind`: how the Chief runs (shared/chiefKind), there only once somebody
+// chose; `since`: when it went to a terminal; `moved`: it came back from one
+// and its next message has to say so (chief-kind-switch).
 
 function normalizeChat(value) {
   const c = obj(value);
@@ -128,8 +132,15 @@ function normalizeChat(value) {
     .map((m) => ({ id: m.id, text: m.text, at: str(m.at), ...(str(m.origin) ? { origin: m.origin } : {}) }));
   const sessionId = str(c.sessionId) || null;
   const earlier = [...new Set((Array.isArray(c.earlier) ? c.earlier : []).filter((id) => str(id) && id !== sessionId))];
-  if (!sessionId && !held.length && !earlier.length) return null;
-  return { sessionId, startedAt: str(c.startedAt) || null, roleKey: str(c.roleKey) || null, ...(held.length ? { held } : {}), ...(earlier.length ? { earlier } : {}) };
+  const kind = chosenKind(c.kind);
+  if (!sessionId && !held.length && !earlier.length && !kind) return null;
+  return {
+    sessionId, startedAt: str(c.startedAt) || null, roleKey: str(c.roleKey) || null,
+    ...(held.length ? { held } : {}), ...(earlier.length ? { earlier } : {}),
+    ...(kind ? { kind } : {}),
+    ...(kind === 'terminal' && str(c.since) ? { since: c.since } : {}),
+    ...(c.moved === true && kind === 'chat' ? { moved: true } : {})
+  };
 }
 
 function normalizeStore(data) {
@@ -166,7 +177,9 @@ const METHODS = Object.freeze({
   answer: (h, p, r) => h.answer(p, r.requestId, obj(r.reply)),
   settings: (h, p, r) => h.settings(p, obj(r.patch)),
   readPrompt: (h, p, r) => h.readPrompt(p, r.terminalId),
-  answerPrompt: (h, p, r) => h.answerPrompt(p, r.terminalId, obj(r.reply))
+  answerPrompt: (h, p, r) => h.answerPrompt(p, r.terminalId, obj(r.reply)),
+  // To the other kind (chief-kind-switch); a server from before it answers "Unknown method".
+  switch: (h, p, r) => h.switchKind(p, r.kind)
 });
 
 /** Run one request `{ method, projectPath, … }` against a host. Never throws: a failure is an answer. */

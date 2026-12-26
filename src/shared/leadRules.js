@@ -279,6 +279,16 @@ function cancelApprovals(state, pred, { at = 0, reason = null } = {}) {
   return { state: cancelled.length ? { ...state, records } : state, changed: cancelled.length > 0, cancelled };
 }
 
+/**
+ * A Chief got another id (it moved between a conversation and a terminal,
+ * chief-kind-switch): its pending records go with it, untouched otherwise.
+ * Decided ones keep the id they were decided under.
+ */
+function rekeyApprovals(state, from, to) {
+  if (!from || !to || from === to || !state.records.some((r) => r.status === 'pending' && r.chiefId === from)) return state;
+  return { ...state, records: state.records.map((r) => (r.status === 'pending' && r.chiefId === from ? { ...r, chiefId: to } : r)) };
+}
+
 function pendingApprovals(state) {
   return state.records.filter((r) => r.status === 'pending');
 }
@@ -514,6 +524,7 @@ module.exports = {
   requestApproval,
   decideApproval,
   cancelApprovals,
+  rekeyApprovals,
   pendingApprovals,
   pruneApprovals,
   EVENTS,

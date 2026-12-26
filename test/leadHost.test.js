@@ -752,3 +752,96 @@ test('a queue item re-tied to its agent\'s new terminal is interrupted when that
     assert.deepEqual([queue.items[0].state, queue.items[0].note], ['interrupted', 'Its session did not come back.']);
   } finally { host.close(); }
 });
+
+// ─── a Chief moves between a conversation and a terminal (chief-kind-switch) ───
+
+const SESSION = 'a89de792-a745-4fbb-a9a5-df6df97cb566';
+const tokenOf = (res) => JSON.parse(fs.readFileSync(res.configFile, 'utf8')).mcpServers['frame-lead'].env.FRAME_LEAD_TOKEN;
+
+test('a conversation Chief moves to a terminal: one Chief, its card and its note go with it', async () => {
+  const terms = { a: { status: 'working', agent: 'claude', name: '1st Terminal' }, chief: { status: 'ready', agent: null, screen: EMPTY_BOX } };
+  const { host, tool, box, settled, changes, textTo } = await chatSetup({ terms });
+  try {
+    host.setNotes('/p', true);
+    assert.equal((await tool('terminal_send', { id: 'a', text: 'deploy', wait: 0 })).outcome, 'pending_approval');
+    const [card] = host.pending('chat-1');
+    box.ready = false; // the conversation is being stopped for the switch
+    await sleep(40);
+    terms.a = { status: 'ready', agent: 'claude', name: '1st Terminal' };
+    await sleep(150); // a note is queued for the Chief, and cannot be written
+    assert.deepEqual(box.got, []);
+
+    const res = await host.startChief({ chiefId: 'chief', projectPath: '/p', resumeSessionId: SESSION, from: 'chat-1' });
+    assert.match(res.command, new RegExp(`^claude --resume ${SESSION} --mcp-config '([^']+)' --allowedTools 'mcp__frame-lead__\\*'$`));
+    assert.equal(host._chiefForToken(tokenOf(res)).chiefId, 'chief', 'the terminal\'s session gets the frame-lead tools');
+    assert.deepEqual(host.chiefsFor('/p').map((c) => [c.chiefId, !!c.chat]), [['chief', false]], 'exactly one Chief');
+    assert.deepEqual(host.pending('chat-1'), []);
+    assert.deepEqual(host.pending('chief').map((r) => r.id), [card.id], 'the same card, under the Chief\'s new id');
+    assert.deepEqual(changes.slice(-2), [['chat-1', 0], ['chief', 1]], 'windows take it off the old place and show it at the new one');
+    assert.deepEqual(settled, [], 'nothing was cancelled');
+    assert.equal(host.getMode('/p'), 'user-guided');
+    assert.equal(host.getNotes('/p'), true);
+    assert.equal((await host._handle(host._chiefForToken(tokenOf(res)), { id: 1, type: 'call', tool: 'terminals_list', args: {} })).result.terminals.length, 1, 'its ids are this run\'s: none is stale');
+
+    assert.equal(host.tell('chief', 'You now run in a terminal.').ok, true);
+    await sleep(120);
+    assert.deepEqual(textTo('chief'), [], 'its CLI is not up yet: nothing is typed into the shell, nothing is dropped');
+    terms.chief = { status: 'ready', agent: 'claude', screen: EMPTY_BOX };
+    await sleep(250);
+    const typed = textTo('chief');
+    assert.equal(typed.filter((t) => /^\[Frame\] Terminal update/.test(t)).length, 1, 'the note arrives once, in the terminal');
+    assert.ok(typed.includes('You now run in a terminal.'));
+    assert.deepEqual(box.got, [], 'and never in the conversation');
+
+    assert.equal(host.decide(card.id, { decision: 'approved' }).ok, true);
+    await sleep(120);
+    assert.deepEqual(textTo('a'), ['deploy'], 'an approval asked before the move is still carried out');
+  } finally { host.close(); }
+});
+
+test('a terminal Chief moves to a conversation: its token dies, its cards stay', async () => {
+  const terms = { a: { status: 'ready', agent: 'claude', name: '1st Terminal' } };
+  const changes = [];
+  const settled = [];
+  const { host, textTo } = await setup({ terms, extra: { onApprovalsChanged: (chief, list) => changes.push([chief.chiefId, list.length]), onApprovalSettled: (chief, rec) => settled.push(rec) } });
+  try {
+    const res = await host.startChief({ chiefId: 'chief', projectPath: '/p' });
+    const token = tokenOf(res);
+    const chief = host._chiefForToken(token);
+    assert.equal((await host._handle(chief, { id: 1, type: 'call', tool: 'terminal_send', args: { id: 'a', text: 'run the tests', wait: 0 } })).result.outcome, 'pending_approval');
+    const [card] = host.pending('chief');
+
+    const box = { got: [] };
+    const moved = host.registerChat({ chiefId: 'chat-9', projectPath: '/p', inbox: { ready: () => true, deliver: (text) => { box.got.push(text); return true; } }, from: 'chief' });
+    assert.deepEqual(moved, { chiefId: 'chat-9', projectPath: '/p', machine: 'desktop', chat: true });
+    assert.deepEqual(host.chiefsFor('/p').map((c) => [c.chiefId, !!c.chat, c.link]), [['chat-9', true, 'connected']]);
+    assert.equal(host._chiefForToken(token), null, 'the terminal\'s token no longer works');
+    assert.equal(fs.existsSync(res.configFile), false);
+    assert.deepEqual(host.pending('chat-9').map((r) => r.id), [card.id]);
+    assert.deepEqual(changes.slice(-2), [['chief', 0], ['chat-9', 1]]);
+    assert.deepEqual(settled, []);
+
+    assert.equal(host.tell('chat-9', 'hello').ok, true);
+    assert.equal(host.decide(card.id, { decision: 'approved' }).ok, true);
+    await sleep(120);
+    assert.deepEqual(box.got, ['hello']);
+    assert.deepEqual(textTo('a'), ['run the tests']);
+    assert.equal(host.tell('chief', 'hello').ok, false, 'nobody is registered under the old id');
+  } finally { host.close(); }
+});
+
+test('only this project\'s own Chief is moved; anything else is an ordinary start', async () => {
+  const terms = { a: { status: 'ready', agent: 'claude' } };
+  const { host } = await setup({ terms });
+  try {
+    const inbox = { ready: () => true, deliver: () => true };
+    host.registerChat({ chiefId: 'chat-q', projectPath: '/q', inbox });
+    host.registerChat({ chiefId: 'chat-p', projectPath: '/p', inbox, from: 'chat-q' }); // another project's
+    assert.deepEqual(host.chiefsFor('/q').map((c) => c.chiefId), ['chat-q'], 'left alone');
+    assert.deepEqual(host.chiefsFor('/p').map((c) => c.chiefId).sort(), ['chat-p', 'chief']);
+    host.registerChat({ chiefId: 'chat-p', projectPath: '/p', inbox, from: 'nobody' });
+    host.registerChat({ chiefId: 'chat-p', projectPath: '/p', inbox, from: 'chat-p' });
+    assert.deepEqual(host.chiefsFor('/p').map((c) => c.chiefId).sort(), ['chat-p', 'chief']);
+    assert.equal(host.tell('chat-p', '   ').ok, false, 'nothing to say');
+  } finally { host.close(); }
+});

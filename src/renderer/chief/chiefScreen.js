@@ -5,13 +5,19 @@
  *   conversation  with what waits on the user docked above the message box
  *   side list     the project's agents and the queue
  *
+ * A Chief can continue in a terminal instead (chief-kind-switch; ⋯ ▸ Continue
+ * in a terminal, for Claude's Remote Control). The conversation then stays
+ * readable here, the message box is closed, and a line above it opens the
+ * terminal or brings the Chief back; a switch that waits for a turn says so
+ * in the same line.
+ *
  * Hosted by multiTerminalUI as the `chief` panel and opened from the Chief tab
  * in the top bar and the Chief row in the sidebar. It draws what chiefChats holds and
  * chiefModel phrases; everything the Chief may do is decided in the main
  * process. A draft is kept per project and machine while Frame runs.
  */
 
-const { Shield, PanelRight, ChevronDown, ChevronRight, Ellipsis, Eraser, Bell, BellOff, Check, X, CornerDownRight, ListOrdered, CircleAlert } = require('lucide');
+const { Shield, PanelRight, ChevronDown, ChevronRight, Ellipsis, Eraser, Bell, BellOff, Check, X, CornerDownRight, ListOrdered, CircleAlert, SquareTerminal, MessageSquare } = require('lucide');
 const state = require('../state');
 const laneStatus = require('../laneStatus');
 const { createChatView } = require('../chat/chatView');
@@ -22,6 +28,7 @@ const { terminalsOf, openTerminal } = require('./chiefTerminals');
 const { createDeck } = require('./decisionCard');
 const { createRail } = require('./chiefRail');
 const { el, button, icon, iconButton } = require('./chiefDom');
+const { REMOTE_HINT } = require('../../shared/chiefKind');
 
 const IDEAS = ["What's everyone doing?", 'Which agents need me, and for what?', 'Work the queue.'];
 
@@ -31,6 +38,8 @@ let host = null;       // the conversation's column
 let view = null;       // chatView of `shown`
 let shown = null;      // { projectPath, key } on screen
 let after = null;      // the start state's second half, under the message box
+let kindLine = null;   // above the message box: the Chief runs in a terminal, or is on its way to or from one
+let moving = false;    // a switch this screen asked for has not answered yet
 let menu = null;       // 'mode' | 'more' | 'clear' | null
 let running = false;   // a tool line already says what the Chief is doing
 const drafts = new Map(); // projectPath#key → text
@@ -47,6 +56,26 @@ const terminals = () => (shown ? terminalsOf(shown.projectPath, (current() || {}
 const call = (method, args) => chats.call(shown.projectPath, shown.key, method, args);
 const openHere = (id) => { const t = terminals().find((x) => x.id === id); if (!t || !openTerminal(t.windowId, t.workspaceId)) view.setNotice('That terminal is closed.'); };
 const where = (m) => (m.serverKey ? m.label : 'this Mac');
+const inTerminal = (m) => M.kindOf(m) === 'terminal';
+
+/** Ask the Chief on screen to continue as `kind`. A refusal shows its sentence; a wait shows in the line above the message box. */
+async function switchTo(kind) {
+  if (moving || !shown) return;
+  moving = true;
+  drawKind();
+  let r;
+  try {
+    r = await chats.switchKind(shown.projectPath, shown.key, kind);
+  } catch (err) {
+    r = { ok: false, message: `That did not work: ${err.message}` };
+  }
+  moving = false;
+  if (view) view.setNotice(r.ok === false ? r.message || 'That did not work. Try again.' : null);
+  drawKind();
+  drawBar();
+}
+
+const openItsTerminal = () => require('../chiefLane').openChief(shown.projectPath, shown.key);
 
 // ─── the bar ────────────────────────────────────────────────
 
@@ -181,7 +210,7 @@ function morePanel(m) {
   }
   const clear = button('chief-pop-item', null, () => setMenu('clear'));
   clear.setAttribute('role', 'menuitem');
-  clear.disabled = !m.state.sessionId;
+  clear.disabled = !m.state.sessionId || (!m.legacy && inTerminal(m)); // in a terminal: /clear there
   clear.append(icon(Eraser), el('span', null, 'Clear context'));
   const notes = button('chief-pop-item', null, () => chats.settings(shown.projectPath, shown.key, { notes: !m.notes }));
   notes.setAttribute('role', 'menuitemcheckbox');
@@ -189,8 +218,22 @@ function morePanel(m) {
   const what = el('span', 'chief-pop-what', 'Let the Chief know when an agent finishes or needs you');
   what.append(el('span', 'chief-pop-hint', 'Off: it only looks when you ask'));
   notes.append(icon(m.notes ? Bell : BellOff), what, el('small', null, m.notes ? 'On' : 'Off'));
-  pop.append(clear, notes);
+  pop.append(clear, notes, kindItem(m));
   return pop;
+}
+
+/** Where this Chief runs: move it to a terminal, or bring it back. */
+function kindItem(m) {
+  const there = inTerminal(m);
+  const item = button('chief-pop-item chief-pop-kind', null, () => { setMenu(null); switchTo(there ? 'chat' : 'terminal'); });
+  item.setAttribute('role', 'menuitem');
+  item.disabled = !m.connected || moving || !!m.state.switching;
+  const what = el('span', 'chief-pop-what', there ? 'Back to the conversation' : 'Continue in a terminal');
+  what.append(el('span', 'chief-pop-hint', there
+    ? 'The same conversation, on this screen again. Its terminal closes.'
+    : `The same conversation, as Claude in a terminal${m.serverKey ? ` on ${m.label}` : ''}. ${REMOTE_HINT}`));
+  item.append(icon(there ? MessageSquare : SquareTerminal), what);
+  return item;
 }
 
 function setMenu(next) {
@@ -242,6 +285,12 @@ function drawRow(row) {
       const node = el('div', 'chief-divider');
       const text = el('span', null, row.text);
       if (row.at) text.append(' ', time(row.at, { day: true }));
+      // The stretch the Chief spent in a terminal: nothing said there shows here.
+      if (row.to) {
+        text.title = 'What was said in the terminal is not shown here. The Chief remembers it.';
+        if (row.from) text.append(' ', time(row.from, { day: true }), ' –');
+        text.append(' ', time(row.to, { day: true }));
+      }
       node.append(text);
       return node;
     }
@@ -331,6 +380,9 @@ function build() {
   });
   after = el('div', 'chief-start-after');
   host.append(after);
+  kindLine = el('div', 'chief-kind-line');
+  kindLine.setAttribute('role', 'status');
+  host.insertBefore(kindLine, view.dock);
   host.querySelector('.chat-view-input').setAttribute('aria-label', `Message the Chief on ${where(m)}`);
   load(m);
   drawState();
@@ -351,8 +403,34 @@ function drawState() {
     busy ? 'Sends when the Chief finishes this step' : 'Goes out with your next message. Send an empty one to let it go now.');
   view.setPlaceholder(busy ? 'Sends when this step is done' : `Message the Chief on ${where(m)}`);
   view.setLocked(M.lockedText(m));
+  drawKind();
   drawDock();
   drawStart(m);
+}
+
+/**
+ * The line above the message box while the Chief is not simply a
+ * conversation: it runs in a terminal (open it, or bring it back), or a
+ * switch waits for its turn to end (and can be taken back).
+ */
+function drawKind() {
+  const m = current();
+  if (!kindLine || !m) return;
+  const wait = M.switchNotice(m);
+  const there = !wait && m.connected && !m.legacy && inTerminal(m);
+  kindLine.hidden = !wait && !there;
+  if (kindLine.hidden) { kindLine.replaceChildren(); return; }
+  const focus = kindLine.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+  const text = el('span', 'chief-kind-text', wait ? wait.text : 'What is said in the terminal does not show on this screen. The Chief keeps it in mind.');
+  const acts = el('span', 'chief-kind-actions');
+  const add = (id, className, label, fn) => { const b = button(className, label, fn); b.dataset.id = id; b.disabled = moving; acts.append(b); };
+  if (wait) add('undo', 'chief-btn', wait.undo, () => switchTo(wait.to));
+  else {
+    add('open', 'chief-btn primary', 'Open the terminal', openItsTerminal);
+    add('back', 'chief-btn', 'Back to the conversation', () => switchTo('chat'));
+  }
+  kindLine.replaceChildren(icon(wait && wait.to === 'chat' ? MessageSquare : SquareTerminal), text, acts);
+  if (focus) { const b = kindLine.querySelector(`[data-id="${CSS.escape(focus)}"]`); if (b) b.focus(); }
 }
 
 // ─── what waits, docked above the message box ───────────────

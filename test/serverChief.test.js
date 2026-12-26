@@ -23,6 +23,7 @@ const { createAgentSessionHost } = require('../src/main/agentSessionHost');
 const { METHODS } = require('../src/shared/chiefChat');
 const { IPC } = require('../src/shared/ipcChannels');
 const lead = require('../src/server/lead');
+const sessionRestore = require('../src/main/sessionRestore');
 const { toServerId, toLocalId } = require('../src/server/terminals');
 const TERM = toServerId('term-1'); // as a desktop knows it, with this run's boot in it
 const FAKE = path.join(__dirname, 'fixtures/fake-claude.js');
@@ -42,7 +43,15 @@ function project() {
   return P;
 }
 
-/** One run of the server over a home that outlives it. `terms`: server terminal id → { status, agent }. */
+const SWITCH = { pollMs: 10, leavePollMs: 30, startMs: 400, settleMs: 40, exitMs: 300, keyGapMs: 1 };
+let chiefSeq = 50;
+
+/**
+ * One run of the server over a home that outlives it. `terms`: server terminal
+ * id → { status, agent, lead? }. A Chief terminal (`lead`) answers what is
+ * typed into it as a shell and the CLI would: the resume command starts the
+ * agent, `/exit` and Enter ends it (chief-kind-switch).
+ */
 function server(P, { terms = {} } = {}) {
   const fakeDir = path.join(P, '..', `fake-${path.basename(P)}`);
   fs.mkdirSync(fakeDir, { recursive: true });
@@ -54,20 +63,37 @@ function server(P, { terms = {} } = {}) {
   const sent = [];
   const writes = [];
   const of = (id) => terms[toServerId(id)] || null;
+  const closed = [];
+  const typed = (id, data) => {
+    writes.push([id, data]);
+    const t = of(id);
+    if (!t || !t.lead) return;
+    if (/^claude --resume \S+ /.test(data)) Object.assign(t, { agent: 'claude', status: 'ready', line: '' });
+    else if (data === '\r') { if (t.line === '/exit') Object.assign(t, { agent: null, status: 'ready' }); t.line = ''; }
+    else if (t.agent) t.line = data;
+  };
   const part = lead.setup({
     registerMethods: (m) => Object.assign(methods, m),
     broadcast: (channel, payload) => sent.push([channel, JSON.parse(JSON.stringify(payload))]),
     sessions,
+    timing: SWITCH,
     terminals: {
-      terminalsOf: (p) => (p === P ? Object.entries(terms).map(([id, t]) => ({ id, projectPath: P, workspace: 'main', cwd: P, name: t.name || null })) : []),
-      metaOf: (id) => (terms[id] ? { projectPath: P, mirror: { text: async () => '' } } : null),
+      terminalsOf: (p) => (p === P ? Object.entries(terms).map(([id, t]) => ({ id, projectPath: P, workspace: 'main', cwd: P, name: t.name || null, ...(t.lead ? { lead: true } : {}) })) : []),
+      metaOf: (id) => (terms[id] ? { projectPath: P, lead: !!terms[id].lead, mirror: { text: async () => '' } } : null),
+      restoreTerminal: ({ projectPath, lead: isLead }) => {
+        const local = `term-${++chiefSeq}`;
+        terms[toServerId(local)] = { status: 'ready', agent: null, lead: !!isLead };
+        sessionRestore.registerTerminal(local, { projectPath, lead: !!isLead });
+        return toServerId(local);
+      },
+      closeTerminal: (id, reason) => { delete terms[id]; closed.push([id, reason]); },
       ptyManager: {
-        onTerminalExit() {}, agentStatus: (id) => of(id) || { status: 'ended', agent: null }, pasteMode: () => true,
-        getLastUserInputAt: () => null, getForegroundPid: async () => null, writeToTerminal: (id, data) => writes.push([id, data])
+        onTerminalExit() {}, agentStatus: (id) => { const t = of(id); return t ? { status: t.status, agent: t.agent || null } : { status: 'ended', agent: null }; }, pasteMode: () => true,
+        getLastUserInputAt: () => null, getForegroundPid: async () => null, writeToTerminal: typed
       }
     }
   });
-  const run = { methods, sent, writes, stop: () => { part.stop(); sessions.close(); }, events: (type) => sent.filter(([c, p]) => c === 'chief.event' && p.projectPath === P && (!type || p.event.type === type)).map(([, p]) => p.event) };
+  const run = { methods, sent, writes, terms, closed, stop: () => { part.stop(); sessions.close(); }, events: (type) => sent.filter(([c, p]) => c === 'chief.event' && p.projectPath === P && (!type || p.event.type === type)).map(([, p]) => p.event) };
   running.push(run);
   return run;
 }
@@ -261,5 +287,75 @@ test('an older server keeps its terminal Chief until it is updated', async () =>
     assert.equal(await kind(), 'terminal', 'asked once per connect');
     mac.on.connected({}, 'k1');
     assert.equal(await kind(), 'chat');
+  } finally { mac.close(); }
+});
+
+// ─── the kind (chief-kind-switch T06) ──────────────────────
+
+test('chief.switch on a server: the Chief goes to its terminal with no desktop\'s help, and comes back', async () => {
+  const P = project();
+  const run = server(P, { terms: { [TERM]: { status: 'ready', agent: 'claude', name: '1st Terminal' } } });
+  const { methods, sent, events } = run;
+  await methods['chief.send']({ projectPath: P, text: `tool terminal_send {"id":"${TERM}","text":"Go on","wait":0}` });
+  await until(() => events('turn_end').length === 1, 'the first turn');
+  const { state, pending: [card] } = await methods['chief.summary']({ projectPath: P });
+  assert.deepEqual([state.kind, state.chosen], ['chat', false]);
+
+  assert.deepEqual(await methods['chief.switch']({ projectPath: P, kind: 'terminal' }), { ok: true, kind: 'terminal' });
+  const [opened] = sent.filter(([c]) => c === 'lead.terminalOpened').map(([, p]) => p);
+  assert.equal(opened.projectPath, P, 'desktops hear of the terminal the server opened');
+  const chief = opened.terminalId;
+  assert.equal(run.terms[chief].lead, true);
+  const [command] = run.writes.filter(([id]) => id === toLocalId(chief)).map(([, d]) => d);
+  assert.match(command, new RegExp(`^claude --resume ${state.sessionId} --mcp-config '[^']+' --allowedTools 'mcp__frame-lead__\\*'\\r$`));
+  assert.deepEqual((await methods['lead.pending']({ projectPath: P })).map((c) => [c.chiefId, !!c.chat, c.pending.map((r) => r.id)]), [[chief, false, [card.id]]], 'one Chief, its card with it');
+  assert.equal(sessionRestore.sessionOf(toLocalId(chief)).sessionId, state.sessionId, 'recorded for a restart');
+  assert.equal(sent.filter(([c]) => c === 'chief.state').at(-1)[1].state.kind, 'terminal');
+  assert.equal((await methods['chief.send']({ projectPath: P, text: 'hello' })).reason, 'terminal');
+  assert.equal(JSON.parse(fs.readFileSync(STORE, 'utf8')).chats[P].kind, 'terminal', 'kept on the server');
+
+  // The window reports the session's end while Frame's own /exit runs: the Chief is not ended for it.
+  const back = methods['chief.switch']({ projectPath: P, kind: 'chat' });
+  await until(() => run.writes.some(([, d]) => d === '/exit'), 'the exit typed');
+  assert.deepEqual(await methods['lead.stop']({ terminalId: chief }), { stopped: false });
+  assert.deepEqual(await back, { ok: true, kind: 'chat' });
+  assert.deepEqual(run.closed.map(([id]) => id), [chief]);
+  assert.equal(sessionRestore.sessionOf(toLocalId(chief)), null, 'nothing to bring back as a terminal');
+  const after = await methods['lead.pending']({ projectPath: P });
+  assert.deepEqual(after.map((c) => [!!c.chat, c.pending.map((r) => r.id)]), [[true, [card.id]]]);
+  await methods['chief.send']({ projectPath: P, text: 'and on' });
+  await until(() => events('turn_end').length === 2, 'the turn after the return');
+  assert.ok(events('host').some((e) => e.name === 'terminal'), 'the gap is a line in the conversation');
+});
+
+test('a restarted server reads the kind back: a terminal Chief stays one, and no message goes to the conversation', async () => {
+  const P = project();
+  const first = server(P);
+  await first.methods['chief.send']({ projectPath: P, text: 'hello' });
+  await until(() => first.events('turn_end').length === 1, 'the first turn');
+  assert.equal((await first.methods['chief.switch']({ projectPath: P, kind: 'terminal' })).kind, 'terminal');
+  first.stop();
+
+  const second = server(P); // its terminals are gone; restore.js brings the Chief terminal back by itself
+  const { state } = await second.methods['chief.open']({ projectPath: P });
+  assert.deepEqual([state.kind, state.chosen, state.switching], ['terminal', true, null]);
+  assert.equal((await second.methods['chief.send']({ projectPath: P, text: 'hello' })).reason, 'terminal');
+  assert.deepEqual(await second.methods['chief.switch']({ projectPath: P, kind: 'chat' }), { ok: true, kind: 'chat' }, 'with no terminal left there is nothing to end');
+  second.stop();
+
+  const third = server(P);
+  assert.equal((await third.methods['chief.open']({ projectPath: P })).state.kind, 'chat', 'and a conversation stays a conversation');
+});
+
+test('a server with the conversation but not the switch says what to update; the Chief stays as it is (chief-kind-switch T07)', async () => {
+  const P = project();
+  const run = server(P);
+  const mac = desktop(P, run.methods, { has: (method) => method !== 'chief.switch' });
+  try {
+    assert.equal((await mac.ask(IPC.CHIEF_MACHINES))[1].kind, 'chat');
+    const r = await mac.call({ method: 'switch', kind: 'terminal' });
+    assert.deepEqual([r.ok, r.reason], [false, 'outdated']);
+    assert.match(r.message, /devbox is too old[\s\S]*Update it under Servers/);
+    assert.equal((await mac.call({ method: 'summary' })).state.kind, 'chat');
   } finally { mac.close(); }
 });

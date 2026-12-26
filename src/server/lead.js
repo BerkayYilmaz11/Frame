@@ -31,6 +31,13 @@
  * its clone (queueStore); the Chief opens queue terminals here, so the queue
  * keeps moving while no desktop is connected.
  *
+ * The Chief's kind (chief-kind-switch): `chief.switch` moves it between the
+ * conversation and the project's Chief terminal on this server, on the same
+ * Claude session, so a phone can reach it through Claude's Remote Control.
+ * The kind is kept in this server's chief-chats.json. The server opens the
+ * Chief terminal itself when no desktop has (`lead.terminalOpened` tells
+ * them), and closes it when the Chief goes back.
+ *
  * After a server restart src/server/restore.js brings the Chief back through
  * `resumeChief` — the launch Start Chief uses, with the conversation it had.
  * Until that is settled `lead.start` is refused: it would start a second one.
@@ -50,6 +57,9 @@ const logger = require('../main/logger');
 const queueStore = require('../main/queueStore');
 const sessionRestore = require('../main/sessionRestore');
 
+const SHELL_READY_MAX_MS = 6000; // a new Chief terminal's shell, before the resume is typed (as in leadHost)
+const SHELL_POLL_MS = 100;
+
 function claudeConfigDir() {
   return process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 }
@@ -60,27 +70,37 @@ function claudeConfigDir() {
  * @param {Function} o.broadcast
  * @param {object} o.terminals  what src/server/terminals.js setup() returned
  * @param {object} [o.sessions] the agent sessions behind the conversation; tests bring their own
+ * @param {object} [o.timing]   how long the kind switch waits (chiefChatHost's); tests shorten it
  */
-function setup({ registerMethods, broadcast, terminals, sessions = null }) {
+function setup({ registerMethods, broadcast, terminals, sessions = null, timing = undefined }) {
   const pty = terminals.ptyManager;
   let chats = null;
 
-  // A terminal's transcript comes from the Claude CLI's own session file, by
-  // its pid (plan D16), so it is right between two looks of the restore's probe.
-  async function transcriptFor(id) {
+  /** Where the CLI keeps a session's transcript, whether or not the file is there. */
+  const transcriptPathOf = (sessionFile) => transcript.transcriptPathFromSession(sessionFile, {
+    projectsDir: claudeSessionsManager.projectsDir(),
+    encodeProjectPath: claudeSessionsManager.encodeProjectPath,
+    join: path.join
+  });
+
+  /** What the Claude CLI's own session file says runs in a terminal, by its pid: `{ sessionId, transcriptPath }` or null. */
+  async function pidSession(id) {
     const pid = await pty.getForegroundPid(toLocalId(id));
     if (!pid) return null;
     try {
       const sessionFile = JSON.parse(fs.readFileSync(path.join(claudeConfigDir(), 'sessions', `${pid}.json`), 'utf8'));
-      const file = transcript.transcriptPathFromSession(sessionFile, {
-        projectsDir: claudeSessionsManager.projectsDir(),
-        encodeProjectPath: claudeSessionsManager.encodeProjectPath,
-        join: path.join
-      });
-      return file && fs.existsSync(file) ? file : null;
+      const transcriptPath = transcriptPathOf(sessionFile);
+      return transcriptPath ? { sessionId: sessionFile.sessionId, transcriptPath } : null;
     } catch (_) {
       return null;
     }
+  }
+
+  // A terminal's transcript comes from the Claude CLI's own session file, by
+  // its pid (plan D16), so it is right between two looks of the restore's probe.
+  async function transcriptFor(id) {
+    const found = await pidSession(id);
+    return found && fs.existsSync(found.transcriptPath) ? found.transcriptPath : null;
   }
 
   const adapter = {
@@ -149,6 +169,36 @@ function setup({ registerMethods, broadcast, terminals, sessions = null }) {
 
   const host = createLeadHost({ machine: 'server', machineLabel: `server ${os.hostname()}`, adapter, logger });
 
+  /**
+   * This server's Chief terminal of a project, for the kind switch
+   * (chief-kind-switch). A desktop may have opened it; if none has, the
+   * server does, so a switch that waited for a turn completes with no desktop
+   * connected.
+   */
+  const findChiefTerminal = (projectPath) => (terminals.terminalsOf(projectPath).find((t) => t.lead) || { id: null }).id;
+  const chiefTerminal = {
+    find: findChiefTerminal,
+    open: async (projectPath) => {
+      const there = findChiefTerminal(projectPath);
+      if (there) return there;
+      const terminalId = terminals.restoreTerminal({ projectPath, cwd: projectPath, lead: true });
+      broadcast('lead.terminalOpened', { projectPath, terminalId });
+      return terminalId;
+    },
+    // At its prompt (bracketed paste is on), or waited long enough.
+    shellReady: async (id) => {
+      const until = Date.now() + SHELL_READY_MAX_MS;
+      while (!pty.pasteMode(toLocalId(id)) && Date.now() < until) await new Promise((r) => setTimeout(r, SHELL_POLL_MS));
+    },
+    status: (id) => pty.agentStatus(toLocalId(id)),
+    write: (id, data) => pty.writeToTerminal(toLocalId(id), data),
+    session: async (id) => sessionRestore.sessionOf(toLocalId(id)) || pidSession(id),
+    // With the transcript's place, so a restart can resume it before the probe has seen its CLI.
+    started: (id, projectPath, session) => sessionRestore.chiefStarted(toLocalId(id), projectPath, session && { ...session, transcriptPath: session.transcriptPath || transcriptPathOf({ sessionId: session.sessionId, cwd: projectPath }) }),
+    stopped: (id) => sessionRestore.chiefStopped(toLocalId(id)),
+    close: (id) => terminals.closeTerminal(id, 'its Chief went back to the conversation')
+  };
+
   // The Chief as a conversation. Its sessions and the list of them are in the
   // server's home (userData), each session in the project's clone.
   if (!sessions) agentSessions.init();
@@ -158,6 +208,8 @@ function setup({ registerMethods, broadcast, terminals, sessions = null }) {
     lead: host,
     storeFile: path.join(require('electron').app.getPath('userData'), 'chief-chats.json'),
     emit: (name, payload) => broadcast(`chief.${name}`, payload),
+    terminal: chiefTerminal,
+    ...(timing ? { timing } : {}),
     logger
   });
 
@@ -206,6 +258,9 @@ function setup({ registerMethods, broadcast, terminals, sessions = null }) {
       return launch(terminalId, m && m.lead ? sessionRestore.savedChief(m.projectPath) : null);
     },
     'lead.stop': async ({ terminalId } = {}) => {
+      // Frame's own `/exit` on the way back to the conversation: the Chief goes on there, cards and all.
+      const moving = host.chiefsFor(null).find((c) => c.chiefId === terminalId);
+      if (moving && chats.moving(moving.projectPath)) return { stopped: false };
       const stopped = host.stopChief(terminalId, { reason: 'The Chief session ended.' });
       if (stopped) sessionRestore.chiefStopped(toLocalId(terminalId)); // also one whose resume never came up
       return { stopped };

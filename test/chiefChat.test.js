@@ -89,6 +89,25 @@ test('the store keeps what it can read and forgets the rest', () => {
   assert.equal(C.POLICY.mode, 'auto', 'looking something up does not ask the user');
 });
 
+test('the store keeps a chosen kind, and nothing for a Chief nobody switched (chief-kind-switch)', () => {
+  const base = { sessionId: 's1', startedAt: 'then', roleKey: 'k' };
+  const kept = (chat) => C.withChat(C.normalizeStore(null), '/a', chat).chats['/a'];
+  assert.deepEqual(kept(base), base, 'no kind: a conversation, by default');
+  assert.deepEqual(kept({ ...base, kind: 'terminal', since: '2026-12-26T10:00:00.000Z', moved: true }), { ...base, kind: 'terminal', since: '2026-12-26T10:00:00.000Z' }, 'in a terminal nothing is owed to the conversation');
+  assert.deepEqual(kept({ ...base, kind: 'chat', since: 'x', moved: true }), { ...base, kind: 'chat', moved: true }, 'back from one: the next message says so');
+  assert.deepEqual(kept({ ...base, kind: 'tty', moved: 'yes' }), base, 'an unknown kind is no choice');
+  assert.deepEqual(kept({ sessionId: null, kind: 'terminal' }), { sessionId: null, startedAt: null, roleKey: null, kind: 'terminal' }, 'a choice alone is worth keeping');
+  const round = C.withChat(C.normalizeStore(null), '/a', { ...base, kind: 'terminal', since: 'then' });
+  assert.deepEqual(C.normalizeStore(JSON.parse(JSON.stringify(round))), round);
+});
+
+test('a window asks for the other kind like anything else', async () => {
+  const calls = [];
+  const host = { switchKind: (...args) => { calls.push(args); return { ok: true, kind: 'terminal' }; } };
+  assert.deepEqual(await C.callChief(host, { method: 'switch', projectPath: '/p', kind: 'terminal', extra: 1 }), { ok: true, kind: 'terminal' });
+  assert.deepEqual(calls, [['/p', 'terminal']]);
+});
+
 test('a window\'s request runs a known method with its arguments, and a failure is an answer', async () => {
   const calls = [];
   const host = new Proxy({}, { get: (_, name) => (...args) => { calls.push([name, ...args]); if (name === 'stop') throw new Error('boom'); return { ok: true }; } });

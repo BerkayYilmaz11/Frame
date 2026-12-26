@@ -196,6 +196,26 @@ test('a rejection carries the user\'s reason, a cancellation why; nothing else d
   assert.deepEqual(gone.cancelled.map((r) => [r.id, r.reason]), [['c', 'The target terminal closed.']]);
 });
 
+test('rekeyApprovals: a Chief\'s pending cards follow it to its new id (chief-kind-switch)', () => {
+  let s = R.createApprovals();
+  const ask = (chiefId, at) => { const r = R.requestApproval(s, { action: 'terminal_send', target: 't1', summary: 'x', chiefId, at }); s = r.state; return r.record.id; };
+  const old = ask('chat-1', 1);
+  const waits = ask('chat-1', 2);
+  const theirs = ask('other', 3);
+  s = R.decideApproval(s, old, { decision: 'approved', at: 4 }).state;
+  const moved = R.rekeyApprovals(s, 'chat-1', 'term-3');
+  const by = (id) => moved.records.find((r) => r.id === id);
+  assert.equal(by(waits).chiefId, 'term-3');
+  assert.deepEqual({ ...by(waits), chiefId: 'chat-1' }, s.records.find((r) => r.id === waits), 'nothing else about it changed');
+  assert.equal(by(old).chiefId, 'chat-1', 'a decided one keeps the id it was decided under');
+  assert.equal(by(theirs).chiefId, 'other');
+  assert.equal(moved.seq, s.seq);
+  assert.equal(R.decideApproval(moved, waits, { decision: 'approved', at: 5 }).changed, true, 'and can still be decided');
+  assert.equal(R.rekeyApprovals(s, 'nobody', 'term-3'), s, 'nothing to move: the same state');
+  assert.equal(R.rekeyApprovals(s, 'chat-1', 'chat-1'), s);
+  assert.equal(R.rekeyApprovals(s, 'chat-1', null), s);
+});
+
 test('delivery gate: ready only, and never within the quiet period after the user typed', () => {
   assert.deepEqual(R.deliveryGate({ status: 'working', now: 10 }), { ok: false, waitMs: null, why: 'working' });
   assert.deepEqual(R.deliveryGate({ status: 'ready', now: 10 }), { ok: true, waitMs: 0, why: null });

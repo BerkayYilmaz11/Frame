@@ -3,10 +3,14 @@
  * leadHost on a temporary home, with the terminals stubbed. A relaunch is a
  * freeze (teardown) and a fresh `init` from the file on disk.
  *
- * Pinned: a resumed Chief refuses terminal ids from before the relaunch; a
- * session id must be a UUID; the Chief terminal is registered as the Chief.
- * This Mac's Chief is a conversation (chief-chat-screen), so no terminal Chief
- * is resumed here; a server's is pinned in test/serverRestore*.test.js.
+ * Pinned: resumed through Start Chief's launch with fresh config and token;
+ * nothing saved, a missing transcript, a failed resume; the record survives
+ * ordinary sessions being restored first; each project its own Chief; the
+ * mode is kept and nothing is typed to any terminal; old terminal ids refused.
+ *
+ * All of it for a Chief whose kind is terminal (chief-kind-switch): a project
+ * whose Chief is a conversation starts nothing in its terminal, and the
+ * switch's own terminal adapter reads and records the session there.
  */
 
 const { test, beforeEach, after } = require('node:test');
@@ -15,13 +19,16 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const Module = require('node:module');
+const { IPC } = require('../src/shared/ipcChannels');
 
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'chief-restore-'));
 const savedHome = process.env.HOME;
 process.env.HOME = HOME;
 
 const A = '/work/a';
+const B = '/work/b';
 const S1 = 'a89de792-a745-4fbb-a9a5-df6df97cb566';
+const S2 = '11111111-2222-3333-4444-555555555555';
 
 const w = {};
 const tracked = [];
@@ -32,7 +39,9 @@ const ptyStub = {
   pasteMode: () => true, getLastUserInputAt: () => null,
   writeToTerminal: (id, data) => w.writes.push([id, data]),
   isLeadTerminal: (id) => w.leads.has(id),
-  leadTerminalOf: (p) => ([...w.leads].find(([, q]) => q === p) || [null])[0]
+  leadTerminalOf: (p) => ([...w.leads].find(([, q]) => q === p) || [null])[0],
+  getForegroundPid: async (id) => w.pids[id] || null,
+  destroyTerminal: (id) => { w.leads.delete(id); w.destroyed.push(id); }
 };
 const loadOriginal = Module._load;
 Module._load = function (request, ...rest) {
@@ -48,11 +57,26 @@ const handlers = {};
 const ipcMain = { handle: (ch, fn) => { handlers[ch] = fn; }, on: (ch, fn) => { handlers[ch] = fn; } };
 leadManager.setupIPC(ipcMain);
 sessionRestore.setupIPC(ipcMain);
+const call = (ch, payload) => handlers[ch](null, payload);
+const resume = (projectPath, terminalId) => call(IPC.LEAD_START, { projectPath, terminalId, resume: true });
 
 const storeFile = path.join(HOME, '.frame', 'session-restore.json');
+const saved = () => JSON.parse(fs.readFileSync(storeFile, 'utf8')).projects;
+const transcript = (id) => {
+  const f = path.join(HOME, `${id}.jsonl`);
+  fs.writeFileSync(f, '{}\n');
+  return f;
+};
 
-/** Frame starts: main's modules read what the last run left; `projects` is the store file. */
-function launch(projects) {
+const chatsFile = path.join(HOME, 'chief-chats.json');
+
+/**
+ * Frame starts: main's modules read what the last run left; `projects` is the
+ * store file. `kinds`: how each project's Chief runs (chief-chats.json);
+ * here in a terminal unless a test says otherwise.
+ */
+function launch(projects, kinds = { [A]: 'terminal', [B]: 'terminal' }) {
+  fs.writeFileSync(chatsFile, JSON.stringify({ version: 1, chats: Object.fromEntries(Object.entries(kinds).map(([p, kind]) => [p, { sessionId: null, kind }])) }));
   sessionRestore.freeze();
   if (projects) {
     fs.mkdirSync(path.dirname(storeFile), { recursive: true });
@@ -66,13 +90,19 @@ function launch(projects) {
   fsSafe.safeWatch = () => null;
   try { sessionRestore.init(); } finally { fsSafe.safeWatch = safeWatch; }
 }
+function openChiefTerminal(id, projectPath) {
+  w.leads.set(id, projectPath);
+  sessionRestore.registerTerminal(id, { projectPath, lead: true });
+}
+const record = (chiefId, sessions = []) => ({ savedAt: 1, activeSessionId: null, sessions, ...(chiefId ? { chief: { sessionId: chiefId, transcriptPath: transcript(chiefId) } } : {}) });
 
 let n = 0;
 const nextId = () => `term-${100 + ++n}`;
 
 beforeEach(() => {
-  Object.assign(w, { leads: new Map(), status: {}, writes: [] });
+  Object.assign(w, { leads: new Map(), status: {}, writes: [], pids: {}, destroyed: [] });
   tracked.length = 0;
+  for (const id of [S1, S2]) fs.rmSync(path.join(HOME, `${id}.jsonl`), { force: true });
 });
 after(() => {
   leadManager.shutdown();
@@ -81,11 +111,155 @@ after(() => {
   fs.rmSync(HOME, { recursive: true, force: true });
 });
 
-test('a resumed Chief must list the terminals before it uses an id; a fresh one need not', async () => {
-  launch({});
+test('the saved Chief is resumed connected, in its saved mode, and nothing is sent anywhere', async () => {
+  launch({ [A]: record(S1) });
+  await call(IPC.LEAD_MODE_SET, { projectPath: A, mode: 'full-auto' });
+  assert.equal(call(IPC.SESSION_RESTORE_GET_LAST_PROJECT), A, 'a Chief alone brings its project back');
   const id = nextId();
+  openChiefTerminal(id, A);
+  const res = await resume(A, id);
+  assert.equal(res.ok, true);
+  assert.equal(res.mode, 'full-auto');
+  assert.match(res.command, new RegExp(`^claude --resume ${S1} --mcp-config '([^']+)' --allowedTools 'mcp__frame-lead__\\*'$`));
+  const config = JSON.parse(fs.readFileSync(/--mcp-config '([^']+)'/.exec(res.command)[1], 'utf8'));
+  const { FRAME_LEAD_TOKEN: token } = config.mcpServers['frame-lead'].env;
+  assert.equal(leadManager.getHost()._chiefForToken(token).chiefId, id, 'a token this run accepts');
+  assert.deepEqual(leadManager.getHost().chiefsFor(A).map((c) => c.chiefId), [id]);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(w.writes, []);
+  assert.deepEqual(tracked, [], 'a relaunch is not a start by the user');
+  assert.equal(saved()[A].chief.sessionId, S1);
+  assert.equal((await resume(A, id)).nothingToResume, true, 'only once');
+});
+
+test('nothing saved, or its transcript is gone: nothing starts, and Start Chief works', async () => {
+  launch({ [A]: { ...record(null), sessions: [] }, [B]: record(S2) });
+  const a = nextId();
+  openChiefTerminal(a, A);
+  assert.deepEqual(await resume(A, a), { ok: false, nothingToResume: true });
+
+  fs.rmSync(path.join(HOME, `${S2}.jsonl`));
+  const b = nextId();
+  openChiefTerminal(b, B);
+  assert.deepEqual(await resume(B, b), { ok: false, nothingToResume: true });
+  assert.deepEqual(leadManager.getHost().chiefsFor(null), []);
+  const res = await call(IPC.LEAD_START, { projectPath: B, terminalId: b });
+  assert.equal(res.ok, true);
+  assert.doesNotMatch(res.command, /--resume/);
+  assert.equal(saved()[B], undefined, 'the unusable one is forgotten');
+});
+
+test('each project resumes its own Chief', async () => {
+  launch({ [A]: record(S1), [B]: record(S2) });
+  const [a, b] = [nextId(), nextId()];
+  openChiefTerminal(a, A);
+  openChiefTerminal(b, B);
+  assert.match((await resume(B, b)).command, new RegExp(`--resume ${S2} `));
+  assert.match((await resume(A, a)).command, new RegExp(`--resume ${S1} `));
+});
+
+test('ordinary sessions restored first do not erase the saved Chief', async () => {
+  launch({ [A]: record(S1, [{ tool: 'claude', sessionId: S2, transcriptPath: transcript(S2), cwd: A, name: null, workspaceId: 'main' }]) });
+  const plan = call(IPC.SESSION_RESTORE_TAKE, A);
+  assert.deepEqual(plan.sessions.map((s) => s.sessionId), [S2], 'the Chief is not among them');
+  const lane = nextId();
+  sessionRestore.registerTerminal(lane, { projectPath: A });
+  call(IPC.SESSION_RESTORE_CLAIM, { terminalId: lane, ...plan.sessions[0] });
+  call(IPC.SESSION_RESTORE_DONE, A);
+  sessionRestore.onClose(lane); // the record is rewritten, now without ordinary sessions
+  assert.equal(saved()[A].chief.sessionId, S1);
+  const id = nextId();
+  openChiefTerminal(id, A);
+  assert.equal((await resume(A, id)).ok, true);
+});
+
+test('a resume that exits at once is unregistered and not tried again; a running one is left alone', async () => {
+  launch({ [A]: record(S1) });
+  const id = nextId();
+  openChiefTerminal(id, A);
+  await resume(A, id);
+  w.status[id] = { status: 'unknown', agent: 'claude' };
+  assert.equal(await call(IPC.LEAD_RESUME_CHECK, { terminalId: id }), true);
+  assert.equal(leadManager.getHost().chiefsFor(A).length, 1);
+  w.status[id] = { status: 'ready', agent: null };
+  assert.equal(await call(IPC.LEAD_RESUME_CHECK, { terminalId: id }), false);
+  assert.deepEqual(leadManager.getHost().chiefsFor(A), []);
+  assert.equal(saved()[A], undefined);
+  assert.equal((await call(IPC.LEAD_START, { projectPath: A, terminalId: id })).ok, true);
+});
+
+test('quit keeps a running Chief; one the user exited is not kept', async () => {
+  launch({ [A]: record(S1) });
+  const id = nextId();
+  openChiefTerminal(id, A);
+  await resume(A, id);
+  sessionRestore.onForeground(id, 'claude', 'zsh');
+  sessionRestore.freeze();
+  sessionRestore.onForeground(id, 'zsh', 'zsh'); // dying on the way out
+  sessionRestore.onClose(id);
+  assert.equal(saved()[A].chief.sessionId, S1);
+
+  launch();
+  const again = nextId();
+  w.leads.clear();
+  openChiefTerminal(again, A);
+  assert.equal((await resume(A, again)).ok, true);
+  sessionRestore.onForeground(again, 'claude', 'zsh');
+  sessionRestore.onForeground(again, 'zsh', 'zsh');
+  assert.equal(saved()[A], undefined);
+});
+
+test('a Chief that is a conversation starts nothing in its terminal, saved or not (chief-kind-switch)', async () => {
+  launch({ [A]: record(S1) }, { [A]: 'chat' });
+  const id = nextId();
+  openChiefTerminal(id, A);
+  assert.deepEqual(await resume(A, id), { ok: false, nothingToResume: true });
+  const res = await call(IPC.LEAD_START, { projectPath: A, terminalId: id });
+  assert.equal(res.ok, false);
+  assert.match(res.error, /is a conversation/);
+  assert.deepEqual(leadManager.getHost().chiefsFor(A), [], 'one Chief per project: none began here');
+  assert.equal(saved()[A].chief.sessionId, S1, 'and the saved one is left as it is');
+
+  launch({ [B]: record(S2) }, {}); // nothing was ever chosen
+  const b = nextId();
+  openChiefTerminal(b, B);
+  assert.deepEqual(await resume(B, b), { ok: false, nothingToResume: true });
+});
+
+test('the switch\'s terminal: found per project, its session read from the report or the CLI\'s own file, recorded for a relaunch', async () => {
+  launch({});
+  const t = leadManager._chiefTerminal;
+  assert.equal(t.find(A), null);
+  const id = nextId();
+  openChiefTerminal(id, A);
+  assert.equal(t.find(A), id);
+  assert.equal(await t.open(A), id, 'the one that is there');
+  assert.equal(await t.session(id), null, 'nothing runs there');
+
+  const sessions = path.join(HOME, '.claude', 'sessions');
+  fs.mkdirSync(sessions, { recursive: true });
+  fs.writeFileSync(path.join(sessions, '4242.json'), JSON.stringify({ pid: 4242, sessionId: S2, cwd: A }));
+  w.pids[id] = 4242;
+  const found = await t.session(id);
+  assert.equal(found.sessionId, S2, 'a Chief begun in the terminal, known from the CLI\'s file');
+  assert.match(found.transcriptPath, new RegExp(`${S2}\\.jsonl$`));
+
+  t.started(id, A, { tool: 'claude', sessionId: S1 });
+  assert.equal((await t.session(id)).sessionId, S1, 'what Frame resumed there');
+  assert.equal(saved()[A].chief.sessionId, S1);
+  assert.match(saved()[A].chief.transcriptPath, new RegExp(`${S1}\\.jsonl$`), 'with where its transcript is, for the next launch');
+  t.stopped(id);
+  assert.equal(saved()[A], undefined);
+  t.close(id);
+  assert.deepEqual(w.destroyed, [id]);
+});
+
+test('a resumed Chief must list the terminals before it uses an id; a fresh one need not', async () => {
+  launch({ [A]: record(S1) });
+  const id = nextId();
+  openChiefTerminal(id, A);
+  await resume(A, id);
   const host = leadManager.getHost();
-  await host.startChief({ chiefId: id, projectPath: A, resumeSessionId: S1 });
   const chiefNow = () => {
     const file = path.join(HOME, '.frame', 'run', `lead-${id}.json`);
     return host._chiefForToken(JSON.parse(fs.readFileSync(file, 'utf8')).mcpServers['frame-lead'].env.FRAME_LEAD_TOKEN);
@@ -96,7 +270,7 @@ test('a resumed Chief must list the terminals before it uses an id; a fresh one 
   assert.deepEqual((await tool(chief, 'terminals_list')).terminals.map((t) => t.id), ['term-7']);
   assert.equal((await tool(chief, 'terminal_read', { id: 'term-7', mode: 'activity' })).id, 'term-7');
 
-  await host.startChief({ chiefId: id, projectPath: A });
+  await call(IPC.LEAD_START, { projectPath: A, terminalId: id });
   assert.equal((await tool(chiefNow(), 'terminal_read', { id: 'term-7', mode: 'activity' })).id, 'term-7');
 });
 

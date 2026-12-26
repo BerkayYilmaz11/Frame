@@ -174,8 +174,9 @@ test('LEAD_LINK: a server\'s Chief from lead.pending; offline or too old is unkn
   try {
     leadManager.setupIPC({ handle: (ch, fn) => { handlers[ch] = fn; }, on() {} });
     const ask = (terminalId) => handlers[IPC.LEAD_LINK](null, { terminalId });
+    assert.equal(await ask('term-1'), LINK.UNKNOWN, 'no host yet');
     leadManager.init(null);
-    assert.equal(await ask('term-1'), LINK.UNKNOWN, 'this Mac has no terminal Chief');
+    assert.equal(await ask('term-1'), LINK.NONE, 'this Mac\'s Chief terminal with no Chief registered (chief-kind-switch)');
 
     const server = (call) => ({ isConnected: () => true, call });
     const id = 'srv-k1.ab12cd-3';
