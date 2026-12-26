@@ -536,3 +536,44 @@ test('a host event is logged in its place, also while the session is stopped, an
     t.cleanup();
   }
 });
+
+// ─── adopt (chief-kind-switch T03) ─────────────────────────
+
+test('a conversation that began elsewhere is adopted stopped, and a resume continues it under its own id', async () => {
+  const t = setup();
+  try {
+    const id = 'a89de792-a745-4fbb-a9a5-df6df97cb566';
+    fs.writeFileSync(path.join(t.fakeDir, `${id}.history.json`), JSON.stringify(['said in a terminal']));
+    const events = collect(t.host, 'chief');
+    const tools = [{ name: 'terminals_list', description: 'List terminals', inputSchema: { type: 'object' } }];
+    assert.deepEqual(t.host.adopt({ host: 'chief', folder: t.folder, sessionId: id, tools, policy: { deny: ['Write'] }, instructions: 'You are the Chief.' }), { ok: true, sessionId: id });
+    assert.equal(t.host.get(id).status, 'stopped');
+    assert.deepEqual(t.host.events(id), [], 'nothing of it happened here');
+    assert.equal(fs.existsSync(path.join(t.fakeDir, `${id}.argv.json`)), false, 'nothing was started');
+    assert.deepEqual(t.host.adopt({ host: 'chief', folder: t.folder, sessionId: id }), { ok: true, sessionId: id }, 'again: the same session');
+
+    assert.deepEqual(await t.host.resume(id), { ok: true });
+    t.host.send(id, 'history');
+    await waitFor(() => turnEnds(events) === 1, 'the turn');
+    const argv = readJson(path.join(t.fakeDir, `${id}.argv.json`)).at(-1);
+    assert.equal(argv[argv.indexOf('--resume') + 1], id);
+    assert.ok(!argv.includes('--session-id'));
+    assert.equal(texts(events).at(-1), 'said in a terminal', 'the same conversation');
+  } finally { t.cleanup(); }
+});
+
+test('adopt checks what it is given, and never takes another host\'s session', async () => {
+  const t = setup();
+  try {
+    const id = 'b89de792-a745-4fbb-a9a5-df6df97cb566';
+    assert.equal(t.host.adopt({ host: 'chief', folder: t.folder, sessionId: 'x; rm -rf' }).field, 'sessionId');
+    assert.equal(t.host.adopt({ host: 'chief', folder: t.folder }).field, 'sessionId');
+    assert.equal(t.host.adopt({ host: '', folder: t.folder, sessionId: id }).field, 'host');
+    assert.equal(t.host.adopt({ host: 'chief', folder: 'relative', sessionId: id }).field, 'folder');
+    assert.equal(t.host.adopt({ host: 'chief', folder: path.join(t.root, 'gone'), sessionId: id }).reason, 'folderMissing');
+    assert.equal(t.host.get(id), null);
+    assert.equal(t.host.adopt({ host: 'chief', folder: t.folder, sessionId: id }).ok, true);
+    assert.equal(t.host.adopt({ host: 'shape', folder: t.folder, sessionId: id }).reason, 'badRequest');
+    assert.equal(t.host.get(id).host, 'chief');
+  } finally { t.cleanup(); }
+});

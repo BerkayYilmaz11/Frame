@@ -157,6 +157,21 @@ function validateStart(request) {
 }
 
 /**
+ * What a host passed to adopt: a conversation the CLI already has under
+ * `sessionId` (it began somewhere else, such as in a terminal) and that this
+ * layer is to continue. As `validateStart`, without a prompt.
+ * → `{ ok: true, adopt }` or a badRequest naming the field.
+ */
+function validateAdopt(request) {
+  const r = obj(request);
+  if (!isSessionId(r.sessionId)) return failure('badRequest', 'sessionId', { field: 'sessionId' });
+  const v = validateStart({ ...r, prompt: 'adopt' });
+  if (!v.ok) return v;
+  const { prompt, ...rest } = v.start;
+  return { ok: true, adopt: { sessionId: r.sessionId, ...rest } };
+}
+
+/**
  * What a host wants changed when it resumes a session: `{ tools?, policy? }`,
  * each left as it was when absent. → `{ ok: true, patch }` or a badRequest.
  * The instructions are not here: the CLI keeps the ones a conversation began
@@ -314,6 +329,7 @@ module.exports = {
   validateHostTools,
   normalizePolicy,
   validateStart,
+  validateAdopt,
   validateRefresh,
   userMessage,
   hostEvent,

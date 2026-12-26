@@ -814,7 +814,7 @@
           ]
         }
       },
-      "sizeBytes": 29376,
+      "sizeBytes": 30519,
       "extraction": {
         "status": "parsed"
       },
@@ -831,6 +831,9 @@
         "start",
         "request) => h.start(request)",
         "Promise.resolve(UNAVAILABLE))",
+        "adopt",
+        "request) => h.adopt(request)",
+        "UNAVAILABLE)",
         "send",
         "id",
         "text",
@@ -914,7 +917,7 @@
           "purpose": "Call the host, or answer that there is none (before init, after quit)."
         }
       },
-      "sizeBytes": 2705,
+      "sizeBytes": 2771,
       "extraction": {
         "status": "parsed"
       },
@@ -39462,6 +39465,7 @@
         "validateHostTools",
         "normalizePolicy",
         "validateStart",
+        "validateAdopt",
         "validateRefresh",
         "userMessage",
         "hostEvent",
@@ -39549,15 +39553,22 @@
           ],
           "purpose": "What a host passed to start → `{ ok: true, start }` or a badRequest naming"
         },
-        "validateRefresh": {
+        "validateAdopt": {
           "line": 165,
+          "params": [
+            "request"
+          ],
+          "purpose": "What a host passed to adopt: a conversation the CLI already has under"
+        },
+        "validateRefresh": {
+          "line": 180,
           "params": [
             "request"
           ],
           "purpose": "What a host wants changed when it resumes a session: `{ tools?, policy? }`,"
         },
         "userMessage": {
-          "line": 187,
+          "line": 202,
           "params": [
             "text",
             "{ origin = null",
@@ -39566,7 +39577,7 @@
           "purpose": "The `user` event and the CLI's text for one message. `origin` marks a"
         },
         "hostEvent": {
-          "line": 196,
+          "line": 211,
           "params": [
             "name",
             "data"
@@ -39574,17 +39585,17 @@
           "purpose": "A host's own event for the log, or null when the name is not one."
         },
         "emptyStore": {
-          "line": 202
+          "line": 217
         },
         "normalizeRecord": {
-          "line": 207,
+          "line": 222,
           "params": [
             "raw"
           ],
           "purpose": "A stored record, or null when anything is missing or malformed."
         },
         "getSession": {
-          "line": 224,
+          "line": 239,
           "params": [
             "store",
             "id"
@@ -39592,7 +39603,7 @@
           "purpose": "The record for an id, or null."
         },
         "addSession": {
-          "line": 231,
+          "line": 246,
           "params": [
             "store",
             "id",
@@ -39601,7 +39612,7 @@
           "purpose": "The store with one more session; a bad id or record leaves it as it was."
         },
         "updateSession": {
-          "line": 239,
+          "line": 254,
           "params": [
             "store",
             "id",
@@ -39610,7 +39621,7 @@
           "purpose": "The store with `patch` merged into one record; an unknown id or a bad result leaves it as it was."
         },
         "pruneSessions": {
-          "line": 246,
+          "line": 261,
           "params": [
             "store",
             "now = Date.now("
@@ -39618,14 +39629,14 @@
           "purpose": "Without records idle past `maxIdleMs`, malformed ones or bad ids. Any shape in → a valid store out."
         },
         "settleOnLoad": {
-          "line": 261,
+          "line": 276,
           "params": [
             "store"
           ],
           "purpose": "At load no process survives from the last run, so a record still"
         },
         "publicSession": {
-          "line": 275,
+          "line": 290,
           "params": [
             "id",
             "record"
@@ -39633,7 +39644,7 @@
           "purpose": "A record as hosts see it: its id with it, tools and policy included."
         },
         "nextStatus": {
-          "line": 282,
+          "line": 297,
           "params": [
             "status",
             "event"
@@ -39641,14 +39652,14 @@
           "purpose": "The status after an event: a message starts a turn, its end makes the session idle."
         },
         "parseEventLog": {
-          "line": 293,
+          "line": 308,
           "params": [
             "text"
           ],
           "purpose": "events.jsonl → its events, in order; a torn or bad line is skipped."
         }
       },
-      "sizeBytes": 13605,
+      "sizeBytes": 14253,
       "extraction": {
         "status": "parsed"
       },
@@ -39669,6 +39680,7 @@
           "settleOnLoad": "62c87dfdeb44b569",
           "updateSession": "9d8909a0bb5d9a35",
           "userMessage": "e11dd2d23a4cdc7b",
+          "validateAdopt": "f3ea5dd39e07a13c",
           "validateHostTools": "5a1c43d4c685c02f",
           "validateRefresh": "ec04017b8e17013d",
           "validateStart": "37f8c0fff77857ce"
@@ -45550,7 +45562,7 @@
           "purpose": "A host that answers every request of one kind with `answer(event)`, a tick later, as a real host would."
         }
       },
-      "sizeBytes": 27939,
+      "sizeBytes": 30565,
       "extraction": {
         "status": "parsed"
       },
@@ -57111,6 +57123,6 @@
       "truncated": false,
       "samples": []
     },
-    "revision": "fec9818072091303bfd328a139188638886f22d09e4e0e9d4b688cf0764f41c1"
+    "revision": "6e8596e29f51f4f5a1c4ab1e857a4330c94c989975701a61c68fa8b0f0e5cf03"
   }
 }

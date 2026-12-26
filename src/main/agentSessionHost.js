@@ -529,6 +529,27 @@ function createAgentSessionHost({
   }
 
   /**
+   * Take over a conversation the CLI already has: `{ host, folder, sessionId,
+   * tools?, policy?, instructions? }` → `{ ok: true, sessionId }`. It began
+   * outside this layer (in a terminal), so there is no process and no event
+   * of it here: the record is added stopped, and `resume` continues it. The
+   * CLI keeps the instructions it began with; these are kept for the record.
+   * A session already known is left as it is. Nothing is started.
+   */
+  function adopt(request) {
+    const v = core.validateAdopt(request);
+    if (!v.ok) return v;
+    const { sessionId: id, host, folder, tools, policy, instructions } = v.adopt;
+    const known = record(id);
+    if (known) return known.host === host ? { ok: true, sessionId: id } : core.failure('badRequest', 'sessionId', { field: 'sessionId' });
+    if (!isDirectory(folder)) return core.failure('folderMissing');
+    const at = iso();
+    store = core.addSession(store, id, { host, tool: 'claude', folder, createdAt: at, updatedAt: at, status: 'stopped', tools, policy, instructions, lastError: null });
+    save();
+    return { ok: true, sessionId: id };
+  }
+
+  /**
    * The next message, after a turn has ended. `origin` marks one the host
    * wrote itself; `preface` goes to the agent in front of the text and is not
    * logged (agentSessionCore.userMessage).
@@ -715,6 +736,7 @@ function createAgentSessionHost({
 
   return {
     start,
+    adopt,
     send,
     stop,
     resume,

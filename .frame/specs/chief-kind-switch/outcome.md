@@ -12,3 +12,10 @@ _Captured: 2026-12-26 · 6 file change(s)_
 _Captured: 2026-12-26 · 2 file change(s)_
 
 ---
+## T03 — The session layer adopts a conversation that began elsewhere
+
+`agentSessionHost.adopt` adds a stopped record for a session id the CLI already has, checked by `agentSessionCore.validateAdopt`; `resume` then continues it under the same id. It starts no process, leaves a known session as it is and refuses one that belongs to another host. `agentSessionsService` passes it through.
+
+_Captured: 2026-12-26 · 4 file change(s)_
+
+---
