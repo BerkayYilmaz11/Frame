@@ -38688,19 +38688,20 @@
       ],
       "functions": {
         "claudeConfigDir": {
-          "line": 53
+          "line": 63
         },
         "setup": {
-          "line": 64,
+          "line": 75,
           "params": [
             "{ registerMethods",
             "broadcast",
             "terminals",
-            "sessions = null }"
+            "sessions = null",
+            "timing = undefined }"
           ]
         }
       },
-      "sizeBytes": 13491,
+      "sizeBytes": 16726,
       "extraction": {
         "status": "parsed"
       },
@@ -39345,7 +39346,7 @@
           "purpose": "An id of another boot names no terminal here."
         }
       },
-      "sizeBytes": 14850,
+      "sizeBytes": 15206,
       "extraction": {
         "status": "parsed"
       },
@@ -50599,24 +50600,25 @@
         "src/shared/chiefChat",
         "src/shared/ipcChannels",
         "src/server/lead",
+        "src/main/sessionRestore",
         "src/server/terminals",
         "src/main/queueStore",
         "src/main/leadManager"
       ],
       "functions": {
         "project": {
-          "line": 38
+          "line": 39
         },
         "server": {
-          "line": 46,
+          "line": 55,
           "params": [
             "P",
             "{ terms = {} } = {}"
           ],
-          "purpose": "One run of the server over a home that outlives it. `terms`: server terminal id → { status, agent }."
+          "purpose": "One run of the server over a home that outlives it. `terms`: server terminal"
         },
         "until": {
-          "line": 75,
+          "line": 101,
           "params": [
             "pred",
             "what",
@@ -50624,7 +50626,7 @@
           ]
         },
         "desktop": {
-          "line": 184,
+          "line": 210,
           "params": [
             "P",
             "methods",
@@ -50633,7 +50635,7 @@
           "purpose": "A desktop with one saved server, `k1`. `has(method)`: what the server there can answer."
         }
       },
-      "sizeBytes": 15422,
+      "sizeBytes": 20902,
       "extraction": {
         "status": "parsed"
       },
@@ -50641,7 +50643,7 @@
         "description": "85633b1790db630c",
         "purposes": {
           "desktop": "18c227be074903d5",
-          "server": "326b0e7ea35492e2"
+          "server": "bf95696c256a5141"
         }
       }
     },
@@ -57190,6 +57192,6 @@
       "truncated": false,
       "samples": []
     },
-    "revision": "2fd142d3734aec44d6e20a860105776782021223784df271c030b50a420cfa72"
+    "revision": "486705e649ef90d1878cf5407391316cbb9d09741b34982a21dbd5698ae94015"
   }
 }

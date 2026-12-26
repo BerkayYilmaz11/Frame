@@ -266,6 +266,14 @@ function setup({ shim, registerMethods, broadcast, sweep = sweepSessions }) {
       meta.get(terminalId).label = cleanLabel(name);
       return terminalId;
     },
+    /**
+     * Close one terminal by the server's own decision (chief-kind-switch: the
+     * Chief terminal, once its Chief went back to the conversation). Desktops
+     * hear `terminal.destroyed`, as for any close.
+     */
+    closeTerminal(terminalId, reason = null) {
+      destroy(terminalId, `by the server: ${reason || 'no reason given'}`);
+    },
     /** Every live terminal as the session probe wants it. */
     probeList() {
       const out = [];

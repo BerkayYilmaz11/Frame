@@ -33,3 +33,10 @@ _Captured: 2026-12-26 · 2 file change(s)_
 _Captured: 2026-12-26 · 7 file change(s)_
 
 ---
+## T06 — Frame Server's wiring
+
+`src/server/lead.js` builds the server's Chief terminal adapter: the project's Chief terminal is found or opened by the server itself (`lead.terminalOpened`), its session comes from `sessionRestore` or the CLI's pid file, and `terminals.closeTerminal` (new) closes it after the switch back. `chief.switch` needs no further code, and `lead.stop` ignores a Chief the switch is moving. `restore.js` and `lead.start` are unchanged, so the server does not itself refuse a terminal start for a conversation; `test/serverChief.test.js` proves the switch both ways and the kind read back after a restart, on stubbed terminals.
+
+_Captured: 2026-12-26 · 3 file change(s)_
+
+---
