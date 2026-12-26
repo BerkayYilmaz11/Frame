@@ -137,8 +137,8 @@ const KINDS = {
 
     const sidebar = region('sidebar-nav', focused, 'gs-sidebar', `
       ${region('sidebar-switcher', focused, 'gs-switcher', `${label('my-project')}${icon(ChevronDown, 10)}`)}
-      ${navRow('Needs you', chip('1', { dot: 'warn', cls: 'gs-chip-tiny' }))}
       ${navRow('Chief')}
+      ${navRow('Needs you', chip('1', { dot: 'warn', cls: 'gs-chip-tiny' }))}
       ${navRow('Queue')}
       ${navRow('Specs · Tasks · Sessions · GitHub')}
       ${region('sidebar-desk', focused, 'gs-nav-group', `${label('WORKSPACES', 'gs-eyebrow')}${navRow('Project folder')}`)}

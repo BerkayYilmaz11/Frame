@@ -166,7 +166,8 @@ registerMethods({
   'server.ping': async () => ({ pong: true, frameVersion: FRAME_VERSION, platform: process.platform, arch: process.arch }),
   // New method rather than a new hello field (server-onboarding rule): an
   // older server answers "Unknown method" and the desktop treats it as no id.
-  'server.info': async () => ({ serverId: serverId(), frameVersion: FRAME_VERSION })
+  // `restoresSessions`: its sessions come back after a restart (restore.js).
+  'server.info': async () => ({ serverId: serverId(), frameVersion: FRAME_VERSION, restoresSessions: true })
 });
 
 async function handleRequest(client, msg) {
@@ -231,18 +232,25 @@ function start(argv = process.argv.slice(2)) {
   if (bind.warning) console.warn(`[frame-server] WARNING: ${bind.warning}`);
 
   const terminals = require('./terminals').setup({ shim, registerMethods, broadcast });
+  const lead = require('./lead').setup({ registerMethods, broadcast, terminals });
+  // Brings the last run's sessions back once this process owns the home.
+  const restore = require('./restore').setup({ terminals, lead, home: HOME, version: FRAME_VERSION });
   const parts = [
+    restore, // first: it must know of the stop before the terminals go
     terminals,
     // The server Chief: its conversation, and the lead terminal older desktops open.
-    require('./lead').setup({ registerMethods, broadcast, terminals }),
-    require('./projects').setup({ shim, registerMethods, broadcast }),
+    lead,
+    // Projects close an archived workspace's terminals through `terminals`.
+    require('./projects').setup({ shim, registerMethods, broadcast, terminals }),
     require('./panels').setup({ shim, registerMethods, broadcast }),
     require('./specs').setup({ shim, registerMethods, broadcast }),
     require('./tasks').setup({ shim, registerMethods, broadcast }),
     // The work queue (work-queue): this server's queue of a project.
     require('./queue').setup({ shim, registerMethods, broadcast }),
     require('./sendFiles').setup({ shim, registerMethods, broadcast }),
-    require('./doctor').setup({ shim, registerMethods, broadcast })
+    require('./doctor').setup({ shim, registerMethods, broadcast }),
+    // What this machine is, for the agents on it (server-memory-and-test-load).
+    require('./machine').setup({ registerMethods })
   ];
   onLastClientGone(() => {
     for (const part of parts) if (part && typeof part.idle === 'function') part.idle();
@@ -265,9 +273,13 @@ function start(argv = process.argv.slice(2)) {
   });
 
   listen(server, { home: HOME, port: args.port, host: bind.host }).then((where) => {
+    // Now, and in this tick: no other server runs for this home, and no
+    // desktop is served before every restored terminal is there.
+    restore.open();
     const file = writeConnectionFile({ ...where, token, protocol: P.PROTOCOL_VERSION, frameVersion: FRAME_VERSION, pid: process.pid, origin: DESKTOP_ORIGIN });
     console.log(`[frame-server] Frame ${FRAME_VERSION} listening on ${where.socket || `${bind.host}:${where.port}`} (protocol ${P.PROTOCOL_VERSION}); connection details in ${file}`);
     server.on('error', (err) => console.error(`[frame-server] ${err.message}`));
+    restore.run().catch((err) => console.error(`[frame-server] restore failed: ${err.message}`));
   }).catch((err) => {
     console.error(`[frame-server] ${err.message}`);
     process.exit(1);

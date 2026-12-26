@@ -30,6 +30,10 @@
  * The work queue (work-queue T11): this server's queue of a project lives in
  * its clone (queueStore); the Chief opens queue terminals here, so the queue
  * keeps moving while no desktop is connected.
+ *
+ * After a server restart src/server/restore.js brings the Chief back through
+ * `resumeChief` — the launch Start Chief uses, with the conversation it had.
+ * Until that is settled `lead.start` is refused: it would start a second one.
  */
 
 const fs = require('fs');
@@ -44,6 +48,7 @@ const claudeSessionsManager = require('../main/claudeSessionsManager');
 const { toServerId, toLocalId } = require('./terminals');
 const logger = require('../main/logger');
 const queueStore = require('../main/queueStore');
+const sessionRestore = require('../main/sessionRestore');
 
 function claudeConfigDir() {
   return process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
@@ -60,8 +65,8 @@ function setup({ registerMethods, broadcast, terminals, sessions = null }) {
   const pty = terminals.ptyManager;
   let chats = null;
 
-  // No sessionRestore on a server: a terminal's transcript comes from the
-  // Claude CLI's own session file, by its pid (plan D16).
+  // A terminal's transcript comes from the Claude CLI's own session file, by
+  // its pid (plan D16), so it is right between two looks of the restore's probe.
   async function transcriptFor(id) {
     const pid = await pty.getForegroundPid(toLocalId(id));
     if (!pid) return null;
@@ -131,6 +136,10 @@ function setup({ registerMethods, broadcast, terminals, sessions = null }) {
         settingsDir: created ? prep.runtimeDir(projectPath, prep.AGENTS_DIR) : null
       });
     },
+    // What an agent started here is told about this machine: its cores and
+    // memory, that it is shared, the worker maximum and the heavy-job command
+    // (server-memory-and-test-load). Only this adapter has it.
+    startNote: () => require('./machine').note(),
     onApprovalsChanged: (chief, pending) => broadcast('lead.approvals', { ...chief, pending }),
     // A full-auto answer to an agent's prompt; connected desktops show a notice (chief-single-point-of-contact T09).
     onAnswered: (chief, info) => broadcast('lead.answered', { ...chief, ...info }),
@@ -175,15 +184,32 @@ function setup({ registerMethods, broadcast, terminals, sessions = null }) {
     try { host.terminalGone(toServerId(localId)); } catch (e) { logger.warn('lead', `terminalGone failed: ${e.message}`); }
   });
 
+  // Chief terminals whose saved conversation is still being brought back.
+  const comingBack = new Set();
+
+  /** Register the Chief of a Chief terminal, fresh or resuming `session`, and answer the command that launches it. */
+  async function launch(terminalId, session) {
+    const m = terminals.metaOf(terminalId);
+    if (!m || !m.lead) throw new Error('Not a Chief terminal on this server');
+    reconcileQueue(m.projectPath);
+    const res = await host.startChief({ chiefId: terminalId, projectPath: m.projectPath, platform: process.platform, resumeSessionId: session ? session.sessionId : null });
+    sessionRestore.chiefStarted(toLocalId(terminalId), m.projectPath, session);
+    return { command: res.command, mode: res.mode };
+  }
+
   registerMethods({
     'lead.start': async ({ terminalId } = {}) => {
+      if (comingBack.has(terminalId)) throw new Error('Frame Server is bringing this Chief back with its last conversation. Try again in a moment if it does not appear.');
       const m = terminals.metaOf(terminalId);
-      if (!m || !m.lead) throw new Error('Not a Chief terminal on this server');
-      reconcileQueue(m.projectPath);
-      const res = await host.startChief({ chiefId: terminalId, projectPath: m.projectPath, platform: process.platform });
-      return { command: res.command, mode: res.mode };
+      // A conversation the restart could not bring back by itself (the server
+      // kept crashing) comes back with the first Start; after that, a fresh one.
+      return launch(terminalId, m && m.lead ? sessionRestore.savedChief(m.projectPath) : null);
     },
-    'lead.stop': async ({ terminalId } = {}) => ({ stopped: host.stopChief(terminalId, { reason: 'The Chief session ended.' }) }),
+    'lead.stop': async ({ terminalId } = {}) => {
+      const stopped = host.stopChief(terminalId, { reason: 'The Chief session ended.' });
+      if (stopped) sessionRestore.chiefStopped(toLocalId(terminalId)); // also one whose resume never came up
+      return { stopped };
+    },
     'lead.mode': async ({ projectPath, mode } = {}) => (mode ? host.setMode(projectPath, mode) : host.getMode(projectPath)),
     // Event notes into this server's Chief (chief-single-point-of-contact T07).
     'lead.notes': async ({ projectPath, on } = {}) => (typeof on === 'boolean' ? host.setNotes(projectPath, on) : host.getNotes(projectPath)),
@@ -200,6 +226,18 @@ function setup({ registerMethods, broadcast, terminals, sessions = null }) {
       chats.close();
       host.close();
       if (!sessions) agentSessions.shutdown();
+    },
+    // For src/server/restore.js.
+    holdNotes: (on) => host.holdNotes(on),
+    trackQueueTerminal: (terminalId, item) => host.trackQueueTerminal(terminalId, item),
+    queueTerminalLost: (terminalId, note) => host.queueTerminalLost(terminalId, note),
+    /** This Chief terminal waits for its conversation (`true`), or that is settled. */
+    setComingBack(terminalId, on) { if (on) comingBack.add(terminalId); else comingBack.delete(terminalId); },
+    resumeChief: (terminalId, session) => launch(terminalId, session),
+    /** The resume did not come up: its token stops working and Start Chief begins a new conversation. */
+    chiefLost(terminalId) {
+      host.stopChief(terminalId, { reason: 'The Chief could not be resumed.' });
+      sessionRestore.chiefStopped(toLocalId(terminalId));
     }
   };
 }

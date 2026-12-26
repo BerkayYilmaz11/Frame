@@ -30,6 +30,7 @@ const git = require('./gitBranchesManager');
 const { isValidBranchName } = require('../shared/gitRefNames');
 const prFlow = require('../shared/prFlow');
 const userSettings = require('./userSettings');
+const analytics = require('./analytics');
 const logger = require('./logger');
 
 const DEFAULT_ROOT = path.join(os.homedir(), 'frame', 'workspaces');
@@ -40,6 +41,27 @@ const queues = new Map(); // projectPath → tail promise
 function init(window) {
   mainWindow = window;
   try { wireServerEvents(); } catch (err) { logger.warn('workspaces', `server events not wired: ${err.message}`); }
+}
+
+// Called by `archive` once nothing can stop it any more and before anything
+// is removed (server-memory-and-test-load). Frame Server sets it to close the
+// workspace's terminals itself; the desktop never sets it, so a local archive
+// is unchanged.
+let archiveHook = null;
+
+/** `fn({ projectPath, id })`, awaited by `archive`; null removes it. */
+function setArchiveHook(fn) {
+  archiveHook = typeof fn === 'function' ? fn : null;
+}
+
+async function runArchiveHook(projectPath, id) {
+  if (!archiveHook) return;
+  try {
+    await archiveHook({ projectPath, id });
+  } catch (err) {
+    // The archive was asked for and its checks passed: it goes on.
+    logger.warn('workspaces', `archive hook failed for ${id}: ${(err && err.message) || err}`);
+  }
 }
 
 /** Run `fn` after every earlier mutation for this project has settled. */
@@ -527,8 +549,21 @@ async function status(projectPath, id) {
  *                    taken is refused (frame-cloud-start-on-server D6).
  *   from: 'branch' → an existing branch (local, or remote-only via git's DWIM)
  * A new branch's answer carries `startSha`, the commit it was cut from.
+ * `origin` names the feature asking, for analytics only
+ * (analyticsEvents.workspace_created); without one it is the kind of branch.
  */
-async function create(projectPath, { from = 'new', base, branch, location = 'local', serverKey = null, copyFiles = null, nameHint = null, task = null } = {}) {
+async function create(projectPath, { origin = null, ...opts } = {}) {
+  const res = await createWorkspace(projectPath, opts);
+  if (res && !res.error && res.workspace) {
+    analytics.track('workspace_created', {
+      location: opts.location === 'server' ? 'server' : 'local',
+      origin: origin || (opts.from === 'branch' ? 'existing_branch' : 'new_branch')
+    });
+  }
+  return res;
+}
+
+async function createWorkspace(projectPath, { from = 'new', base, branch, location = 'local', serverKey = null, copyFiles = null, nameHint = null, task = null } = {}) {
   if (!projectPath) return { error: 'No project selected' };
   // Branch text from the dialog (or the server protocol) reaches git argv:
   // refuse anything that is not a plain branch name before any git runs
@@ -706,13 +741,17 @@ async function archive(projectPath, id, { action, message, rescue = false } = {}
         return { error: `Could not create ${rescueBranch}: ${err.error || err.message}` };
       }
     }
+    // Past the dirty and head-off answers: neither may close a terminal.
+    await runArchiveHook(projectPath, id);
     // Local gitSharing mode: specs written here were never committed — bring
     // them home before the folder goes (spec-in-workspace, D3).
     tooling.handBack(projectPath, record.path);
     const removed = await git.removeWorkspaceWorktree(projectPath, record.path, true);
     if (removed.error) return { error: removed.error };
   } else {
-    // Folder already gone (deleted outside Frame): let git forget it.
+    // Folder already gone (deleted outside Frame): its terminals may still
+    // run; then let git forget it.
+    await runArchiveHook(projectPath, id);
     await git.execGitArgs(['worktree', 'prune'], projectPath).catch(() => {});
   }
 
@@ -827,6 +866,7 @@ function setupIPC(ipcMain) {
   ipcMain.handle(IPC.WORKSPACE_RESTORE, guarded(({ projectPath, id }) => serialize(projectPath, () => restore(projectPath, id))));
   ipcMain.handle(IPC.WORKSPACE_RENAME, guarded(({ projectPath, id, ...opts }) => serialize(projectPath, () => rename(projectPath, id, opts))));
   ipcMain.handle(IPC.WORKSPACE_PROVISION, guarded(({ projectPath, id }) => provision(projectPath, id)));
+  ipcMain.handle(IPC.WORKSPACE_MACHINE_NOTE, guarded(({ id }) => machineNote(id)));
   ipcMain.handle(IPC.WORKSPACE_REMOVE_RECORD, guarded(({ projectPath, id }) => serialize(projectPath, () => removeRecord(projectPath, id))));
 }
 
@@ -855,6 +895,31 @@ async function provision(projectPath, id) {
   return { error: null, copied: tooling.provision(projectPath, record.path) };
 }
 
+// A prompt waits for this answer before it is typed: a server that is slow to
+// say what its machine is must not hold the prompt.
+const MACHINE_NOTE_TIMEOUT_MS = 3000;
+
+/**
+ * What an agent in a server workspace should know about that server's
+ * machine — its cores and memory, that it is shared, the worker maximum and
+ * the heavy-job command — as its Frame Server words it (`machine.note`,
+ * server-memory-and-test-load). `{ note: null }` for a local workspace, and
+ * for a server that predates the method, is down or does not answer in time:
+ * the prompt then goes as it is.
+ */
+async function machineNote(id) {
+  const loc = id && id !== 'main' ? serverLocation(id) : null;
+  const link = loc ? linkOfLocation(loc) : null;
+  if (!link) return { note: null };
+  try {
+    const res = await link.call('machine.note', {}, MACHINE_NOTE_TIMEOUT_MS);
+    return { note: res && typeof res.note === 'string' && res.note.trim() ? res.note.trim() : null };
+  } catch (err) {
+    if (!/Unknown method/i.test(err.message || '')) logger.warn('workspaces', `no machine note from ${loc.host}: ${err.message}`);
+    return { note: null };
+  }
+}
+
 /** `create` behind the per-project queue, for callers outside IPC (a Chief start). */
 function createQueued(projectPath, opts) {
   return serialize(projectPath, () => create(projectPath, opts));
@@ -875,12 +940,14 @@ module.exports = {
   serverRoots,
   serverProject,
   provision,
+  machineNote,
   status,
   baseForBranch,
   create,
   createQueued,
   archive,
   archiveQueued,
+  setArchiveHook,
   restore,
   rename,
   removeRecord

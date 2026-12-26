@@ -50,6 +50,8 @@ const proto = require('../shared/leadProtocol');
 const programStatus = require('../shared/programStatus');
 const transcript = require('../shared/leadTranscript');
 const promptAnswer = require('../shared/promptAnswer');
+const { withNote } = require('../shared/machineNote');
+const { isSessionId } = require('./sessionRestoreStore');
 
 const SERVER_NAME = 'frame-lead';
 const SERVER_VERSION = '1.0.0';
@@ -271,6 +273,12 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
     if (req.type === 'list') return proto.hostOk(req.id, toolDefinitions());
     const tool = registry.get(req.tool);
     if (!tool) return proto.hostError(req.id, 'unknown-tool', `No tool ${req.tool}`);
+    // A resumed Chief remembers terminal ids from before the relaunch, and
+    // Frame hands the same ids out again: an old one can name another agent.
+    if (req.tool === 'terminals_list') chief.staleIds = false;
+    else if (chief.staleIds && req.tool.startsWith('terminal_')) {
+      return proto.hostOk(req.id, { outcome: 'refused', code: 'stale-ids', reason: 'Frame was restarted: terminal ids from earlier in this conversation no longer apply. Call terminals_list first, then use the ids it returns.' });
+    }
     const result = await tool.run(chief, req.args || {}, toolContext(chief));
     return proto.hostOk(req.id, result);
   }
@@ -616,12 +624,24 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
     if (moot.length) cancelWhere((r) => moot.some((m) => m.id === r.id), 'The prompt was answered or closed in its terminal.');
     const events = w.snapshot ? rules.statusEvents(w.snapshot, next).filter((e) => !w.waiting.has(e.id)) : [];
     w.snapshot = next;
+    if (notesHeld) return;
     if (!events.length || !getNotes(chief.projectPath)) return;
     w.pending.push(...events);
     if (!w.batchTimer) {
       w.batchTimer = setTimeout(() => flushNote(chiefId), T.noteBatchMs);
       if (w.batchTimer.unref) w.batchTimer.unref();
     }
+  }
+
+  /**
+   * While Frame Server brings its sessions back, agents starting again are not
+   * news: what changes meanwhile is taken as seen and never becomes a note
+   * (restore-server-sessions-on-restart D14).
+   */
+  let notesHeld = false;
+  function holdNotes(on) {
+    if (notesHeld && !on) for (const id of watchers.keys()) watchTick(id); // the picture to start from
+    notesHeld = !!on;
   }
 
   function startWatcher(chief) {
@@ -990,7 +1010,15 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
    * through the same gated, bracketed delivery terminal_send uses.
    * `{ ok, status }` or `{ ok:false, reason }`.
    */
-  async function startAgent(chief, terminalId, { command, prompt, trustedRoot = null }) {
+  async function startAgent(chief, terminalId, { command, prompt: workPrompt, trustedRoot = null }) {
+    // Frame Server's adapter adds what the agent should know about the
+    // machine it runs on (server-memory-and-test-load). The desktop's adapter
+    // has no startNote, so a start on the Mac sends the prompt as it is.
+    let note = '';
+    if (typeof adapter.startNote === 'function') {
+      try { note = adapter.startNote(chief.projectPath) || ''; } catch (_) { note = ''; }
+    }
+    const prompt = withNote(workPrompt, note);
     await waitFor(() => !!adapter.pasteMode(terminalId), SHELL_READY_MAX_MS);
     adapter.write(terminalId, `${command}\r`);
     const settled = () => {
@@ -1274,7 +1302,7 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
 
   /**
    * Start one piece of work in its own workspace, after any approval:
-   * `work` = { kind: 'task'|'spec', ref, title, flowMode?, place? } where
+   * `work` = { kind: 'task'|'spec', ref, title, flowMode?, place?, how? } where
    * `place` is a workspace the work already lives in ({ id, name, path,
    * branch }); otherwise a new one is created, named after the work. A
    * workspace that was created stays when a later step fails — the result
@@ -1329,6 +1357,9 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
       // Frame answers "trust this folder?" only in the workspace it just made (C6).
       const started = await startAgent(chief, terminalId, { command, prompt: prepared.prompt, trustedRoot: created ? chief.projectPath : null });
       if (!started.ok && !started.waiting) return { outcome: 'failed', terminal: terminalId, workspace: where, reason: started.reason };
+      if (adapter.onWorkStarted) {
+        try { adapter.onWorkStarted(work.how || work.kind); } catch (e) { log('warn', `work-started notice failed: ${e.message}`); }
+      }
       return {
         outcome: started.ok ? 'started' : 'started-waiting',
         terminal: terminalId,
@@ -1354,7 +1385,7 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
       if (!task || !task.id) return { outcome: 'failed', reason: 'The task could not be created.' };
       const taskView = { id: task.id, title: task.title };
       if (!start) return { outcome: 'created', task: taskView, reason: 'Written as a task, not started (start: false).' };
-      const res = await startInWorkspace(chief, { kind: 'task', ref: task.id, title: task.title });
+      const res = await startInWorkspace(chief, { kind: 'task', ref: task.id, title: task.title, how: 'delegate' });
       return { ...res, task: taskView };
     }
 
@@ -1485,8 +1516,13 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
     return { ok: true };
   }
 
-  /** A queue item's terminal went away while it ran: interrupted (D19), unless the Chief already recorded the end. */
-  function queueTerminalGone(terminalId) {
+  /** A queue item's agent came back in this terminal after a server restart: its end is the item's again. */
+  function trackQueueTerminal(terminalId, { projectPath, itemId }) {
+    queueTerminals.set(terminalId, { projectPath, itemId });
+  }
+
+  /** A queue item's terminal went away (or its agent did not come back, `note`) while it ran: interrupted (D19), unless the Chief already recorded the end. */
+  function queueTerminalGone(terminalId, note = 'Its terminal closed.') {
     const rec = queueTerminals.get(terminalId);
     if (!rec) return;
     queueTerminals.delete(terminalId);
@@ -1494,7 +1530,7 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
       const qrules = require('../shared/queueRules');
       const it = qrules.find(queueOf(rec.projectPath), rec.itemId);
       if (it && it.state === 'running' && it.terminalId === terminalId) {
-        queueChange(rec.projectPath, (cur) => qrules.setState(cur, rec.itemId, 'interrupted', { note: 'Its terminal closed.' }, { now: new Date().toISOString() }));
+        queueChange(rec.projectPath, (cur) => qrules.setState(cur, rec.itemId, 'interrupted', { note }, { now: new Date().toISOString() }));
       }
     } catch (e) {
       log('warn', `queue interrupt failed: ${e.message}`);
@@ -1574,14 +1610,18 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
    * Register a Chief terminal and return the command that starts its Claude
    * session: `claude --mcp-config <file> --allowedTools 'mcp__frame-lead__*'`.
    * A Chief already registered for the terminal gets a fresh token (a restart).
+   * With `resumeSessionId` the command resumes that conversation (`--resume`),
+   * connected the same way as a fresh one.
    */
-  async function startChief({ chiefId, projectPath, platform = process.platform } = {}) {
+  async function startChief({ chiefId, projectPath, platform = process.platform, resumeSessionId = null } = {}) {
     if (!chiefId || !projectPath) throw new Error('startChief needs chiefId and projectPath');
+    // It reaches a command line: a UUID, nothing else.
+    if (resumeSessionId && !isSessionId(resumeSessionId)) throw new Error('Unreadable session id');
     stopChief(chiefId, { reason: 'The Chief restarted.' });
     const sock = await ensureServer();
     const mcp = materialize();
     const token = proto.generateToken();
-    const chief = { token, chiefId, projectPath, conns: 0, linkedOnce: false };
+    const chief = { token, chiefId, projectPath, conns: 0, linkedOnce: false, staleIds: !!resumeSessionId };
     chiefs.set(token, chief);
     byChiefId.set(chiefId, chief);
     const config = {
@@ -1597,7 +1637,7 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
     const configFile = path.join(runDir, `lead-${String(chiefId).replace(/[^A-Za-z0-9._-]/g, '_')}.json`);
     fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
     try { fs.chmodSync(configFile, 0o600); } catch (_) { /* Windows */ }
-    const command = `claude --mcp-config ${shellQuote(configFile, platform)} --allowedTools ${shellQuote(ALLOWED_TOOLS, platform)}`;
+    const command = `claude ${resumeSessionId ? `--resume ${resumeSessionId} ` : ''}--mcp-config ${shellQuote(configFile, platform)} --allowedTools ${shellQuote(ALLOWED_TOOLS, platform)}`;
     startWatcher(chief);
     log('info', `Chief ${chiefId} registered for ${projectPath} on ${machine}`);
     return { command, configFile, mode: getMode(projectPath) };
@@ -1672,6 +1712,10 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
     instructions,
     readPromptFor,
     answerFor,
+    // Frame Server after a restart (restore-server-sessions-on-restart)
+    holdNotes,
+    trackQueueTerminal,
+    queueTerminalLost: queueTerminalGone,
     toolDefinitions,
     close,
     get socketPath() { return socketPath; },

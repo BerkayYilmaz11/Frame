@@ -328,7 +328,7 @@ function workRig({ terms, queue = true, setupScript = null, prepareError = null,
     fs.mkdirSync(path.join(P, '.frame', 'specs', slug), { recursive: true });
     fs.writeFileSync(path.join(P, '.frame', 'specs', slug, 'status.json'), JSON.stringify({ slug, generated_task_ids: [], ...status }));
   }
-  const calls = { createWorkspace: [], prepareRun: [], createTerminal: [] };
+  const calls = { workStarted: [], createWorkspace: [], prepareRun: [], createTerminal: [] };
   let n = 0;
   const extra = {
     createTask: (p, task) => tasksManager.addTask(p, task),
@@ -363,6 +363,7 @@ function workRig({ terms, queue = true, setupScript = null, prepareError = null,
       return id;
     },
     specWorkspace: (p, slug) => (specWorkspace ? specWorkspace(slug) : null),
+    onWorkStarted: (how) => calls.workStarted.push(how),
     ...(queue ? { queue: { load: (p) => store.load(p), change: (p, fn) => store.update(p, fn) } } : {})
   };
   return { P, calls, extra, store, tasksManager };
@@ -392,6 +393,33 @@ test('task_delegate starts the work in a new workspace named after it — the qu
     // Nothing in the queue.
     assert.deepEqual(rig.store.load(rig.P).items, []);
   } finally { host.close(); }
+});
+
+test('a start on a server carries the machine note after the work prompt; without startNote the prompt is unchanged', async () => {
+  const NOTE = 'Machine note from Frame Server: this machine has 4 CPU cores and 7.6 GB of memory.';
+  const start = async (extraAdapter) => {
+    const terms = {};
+    const rig = workRig({ terms, tasks: [{ id: 'task-1', title: 'Fix it', description: 'd', acceptanceCriteria: 'a', status: 'pending' }] });
+    const { host, call, textTo } = await setup({ terms, projectPath: rig.P, mode: 'full-auto', extra: { ...rig.extra, ...extraAdapter } });
+    try {
+      const r = await call('work_start', { kind: 'task', ref: 'task-1' });
+      assert.equal(r.outcome, 'started', JSON.stringify(r));
+      return textTo(r.terminal).join('');
+    } finally { host.close(); }
+  };
+  // The Mac's adapter has no startNote.
+  const plain = await start({});
+  assert.ok(plain.endsWith('PROMPT for task-1'), plain);
+  assert.doesNotMatch(plain, /Machine note/);
+  // Frame Server's has.
+  const seen = [];
+  const noted = await start({ startNote: (projectPath) => { seen.push(projectPath); return NOTE; } });
+  assert.ok(noted.endsWith(`PROMPT for task-1 ${NOTE}`), noted);
+  assert.equal(seen.length, 1, 'asked once per start');
+  // A note that cannot be built never costs the prompt.
+  const broken = await start({ startNote: () => { throw new Error('no os'); } });
+  assert.ok(broken.endsWith('PROMPT for task-1'), broken);
+  assert.ok((await start({ startNote: () => '' })).endsWith('PROMPT for task-1'));
 });
 
 test('task_delegate with start: false only writes the task; user-guided asks first and names the workspace', async () => {
@@ -658,5 +686,69 @@ test('the role text of a chat Chief adds how its screen works, past the MCP limi
     assert.match(chat, /Chief screen, not in a terminal/);
     assert.match(chat, /File edits are off/);
     assert.equal(host.queuePrompt('/p').ok, false, 'no queue on this machine');
+  } finally { host.close(); }
+});
+
+test('onWorkStarted: once per start with how it was started — not for a written task, a waiting approval or a failure', async () => {
+  const terms = {};
+  const rig = workRig({ terms, specs: { 'demo-spec': { title: 'Demo spec', phase: 'planned' } } });
+  const { host, call } = await setup({ terms, mode: 'full-auto', projectPath: rig.P, extra: rig.extra });
+  const task = { title: 'Fix it', description: 'Y.', acceptanceCriteria: 'Z.' };
+  try {
+    await call('task_delegate', { ...task, start: false });
+    assert.deepEqual(rig.calls.workStarted, []);
+    const r = await call('task_delegate', task);
+    assert.equal(r.outcome, 'started');
+    assert.equal((await call('work_start', { kind: 'task', ref: r.task.id })).outcome, 'started');
+    assert.equal((await call('work_start', { kind: 'spec', ref: 'demo-spec' })).outcome, 'started');
+    assert.deepEqual(rig.calls.workStarted, ['delegate', 'task', 'spec']);
+    host.setMode(rig.P, 'user-guided');
+    assert.equal((await call('task_delegate', { ...task, title: 'Later', wait: 0 })).outcome, 'pending_approval');
+    assert.equal(rig.calls.workStarted.length, 3);
+  } finally { host.close(); }
+
+  const bad = workRig({ terms: {}, prepareError: 'no' });
+  const second = await setup({ terms: {}, mode: 'full-auto', projectPath: bad.P, extra: bad.extra });
+  try {
+    assert.equal((await second.call('task_delegate', task)).outcome, 'failed');
+    assert.deepEqual(bad.calls.workStarted, []);
+  } finally { second.host.close(); }
+});
+
+// ─── Frame Server after a restart (restore-server-sessions-on-restart) ──
+
+test('held notes: agents coming back are not news; what happens afterwards is', async () => {
+  const terms = { a: { status: 'ready', agent: null }, b: { status: 'working', agent: 'claude' } };
+  const { host, textTo } = await setup({ terms });
+  try {
+    host.holdNotes(true);
+    await sleep(50);
+    terms.a = { status: 'approval', agent: 'claude', kind: 'question' };
+    terms.b = { status: 'ready', agent: null };
+    await sleep(60);
+    terms.b = { status: 'working', agent: 'claude' };
+    host.holdNotes(false);
+    await sleep(250);
+    assert.deepEqual(textTo('chief'), []);
+    terms.b = { status: 'ready', agent: 'claude' };
+    await sleep(300);
+    assert.equal(textTo('chief').length, 1);
+    assert.match(textTo('chief')[0], /\(b\): finished its turn/);
+    assert.doesNotMatch(textTo('chief')[0], /\(a\)/);
+  } finally { host.close(); }
+});
+
+test('a queue item re-tied to its agent\'s new terminal is interrupted when that terminal goes, with the reason given', async () => {
+  const q = require('../src/shared/queueRules');
+  let queue = q.add(q.emptyQueue(), { kind: 'task', ref: 'a', title: 'A' }, { id: 'q1', now: '2026-12-24T00:00:00Z' }).queue;
+  queue = q.setState(queue, 'q1', 'running', { terminalId: 'new' }).queue;
+  const extra = { queue: { load: () => queue, change: (p, fn) => { const r = fn(queue); if (r.queue) queue = r.queue; return r; } } };
+  const { host } = await setup({ terms: {}, extra });
+  try {
+    host.queueTerminalLost('new');
+    assert.equal(queue.items[0].state, 'running', 'not one of its terminals');
+    host.trackQueueTerminal('new', { projectPath: '/p', itemId: 'q1' });
+    host.queueTerminalLost('new', 'Its session did not come back.');
+    assert.deepEqual([queue.items[0].state, queue.items[0].note], ['interrupted', 'Its session did not come back.']);
   } finally { host.close(); }
 });

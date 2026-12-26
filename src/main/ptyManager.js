@@ -308,8 +308,9 @@ function createTerminal(workingDir = null, projectPath = null, shellPath = null,
       FRAME_NODE: process.execPath,
       // Session restore: lets a CLI's SessionStart hook report which
       // session runs in this terminal (sessionRestore, frameTemplates).
-      // Not for the Chief: it is recreated fresh, never restored (D11).
-      ...(lead ? {} : sessionRestore.envFor(terminalId)),
+      // The Chief's too: it is resumed on relaunch, in its own terminal
+      // (reverses lead-agent D11; see PROJECT_NOTES 2026-12-24).
+      ...sessionRestore.envFor(terminalId),
       // Orchestration: FRAME_ORCH_BUS / FRAME_ORCH_SLUG let conductor + worker
       // terminals reach Frame's command bus from any worktree (see
       // orchestrationManager). Null for normal terminals.
@@ -340,7 +341,7 @@ function createTerminal(workingDir = null, projectPath = null, shellPath = null,
     }
   });
 
-  if (!lead) sessionRestore.registerTerminal(terminalId, { projectPath, workspaceId: ws, shellPid: ptyProcess.pid });
+  sessionRestore.registerTerminal(terminalId, { projectPath, workspaceId: ws, shellPid: ptyProcess.pid, lead });
 
   // Handle PTY exit
   ptyProcess.onExit(({ exitCode, signal }) => {
@@ -504,6 +505,17 @@ function getForegroundName(terminalId) {
   } catch (_) {
     return null;
   }
+}
+
+/**
+ * Pid of a terminal's shell — the PTY's own child, which leads its session —
+ * or null. Frame Server reads it before closing an archived workspace's
+ * terminals, to find what the close left behind (server-memory-and-test-load).
+ */
+function getShellPid(terminalId) {
+  const inst = ptyInstances.get(terminalId);
+  const pid = inst && inst.pty ? inst.pty.pid : null;
+  return Number.isInteger(pid) && pid > 0 ? pid : null;
 }
 
 /** Pid of the program in the foreground of a terminal (a CLI the user started), or null. */
@@ -1119,5 +1131,6 @@ module.exports = {
   getLastUserInputAt,
   getForegroundName,
   getForegroundPid,
+  getShellPid,
   setupIPC
 };
