@@ -8547,7 +8547,7 @@
           ]
         }
       },
-      "sizeBytes": 93229,
+      "sizeBytes": 98180,
       "extraction": {
         "status": "parsed"
       },
@@ -49354,7 +49354,7 @@
           "purpose": "A host with a chat Chief: `box` is what Frame wrote into it, `box.ready` whether it takes more."
         }
       },
-      "sizeBytes": 42975,
+      "sizeBytes": 49057,
       "extraction": {
         "status": "parsed"
       },
@@ -57111,6 +57111,6 @@
       "truncated": false,
       "samples": []
     },
-    "revision": "9e1e914a63a32ac7bb872b745e6ed8c9d19b109bcc89f74e084f31eccfb08c16"
+    "revision": "fec9818072091303bfd328a139188638886f22d09e4e0e9d4b688cf0764f41c1"
   }
 }

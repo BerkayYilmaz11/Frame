@@ -412,6 +412,14 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
     return true;
   }
 
+  /** Take one item out of its queue, wherever a moved Chief's queue is by now. */
+  function unqueue(item) {
+    const left = (queues.get(item.targetId) || []).filter((it) => it !== item);
+    const next = new Map(queues);
+    if (left.length) next.set(item.targetId, left); else next.delete(item.targetId);
+    queues = next;
+  }
+
   async function pump(targetId) {
     if (pumping.has(targetId)) return;
     pumping.add(targetId);
@@ -419,6 +427,15 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
       while (!stopped) {
         const item = rules.head(queues, targetId);
         if (!item) break;
+        // A Chief that just moved to a terminal: its CLI is still coming up.
+        // What waits for it stays, or it would be refused as "agent gone" or
+        // dropped with a terminal that is only just being made. And an item
+        // that was being written while its Chief moved is not written again.
+        const self = byChiefId.get(targetId);
+        if ((self && self.coming) || item.writing) {
+          await sleep(T.pollMs);
+          continue;
+        }
         const s = statusOf(targetId);
         if (s.status === rules.STATUS.ENDED) {
           const d = rules.dropTarget(queues, targetId);
@@ -455,7 +472,7 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
         } catch (e) {
           settle(item, { outcome: 'cancelled', reason: `Delivery failed: ${e.message}` });
         }
-        queues = rules.dequeue(queues, targetId);
+        unqueue(item);
         // Let the target pick it up before the next one goes in.
         const until = Date.now() + T.nextSendMaxMs;
         while (Date.now() < until && statusOf(targetId).status === rules.STATUS.READY) await sleep(100);
@@ -1543,16 +1560,98 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
     return { chiefId: chief.chiefId, projectPath: chief.projectPath, machine, ...(chief.inbox ? { chat: true } : {}) };
   }
 
+  const configFileOf = (chiefId) => path.join(runDir, `lead-${String(chiefId).replace(/[^A-Za-z0-9._-]/g, '_')}.json`);
+
+  /** The registered Chief `from` names, if it is this project's and another one than `chiefId`. */
+  function movable(from, chiefId, projectPath) {
+    const chief = from && from !== chiefId ? byChiefId.get(from) : null;
+    return chief && chief.projectPath === projectPath ? chief : null;
+  }
+
+  /**
+   * A registered Chief goes on under another id: the same Chief, moved
+   * between a conversation and a terminal (chief-kind-switch). It is one
+   * synchronous step, so the project never has two Chiefs and never none.
+   * The object stays the same one, because approvals that wait hold it; its
+   * pending cards, what is queued for or by it, and the notes not yet written
+   * go with it. Nothing is cancelled and nothing is delivered twice.
+   */
+  function move(chief, { chiefId, token = null, inbox = null }) {
+    const before = publicChief(chief);
+    const oldId = chief.chiefId;
+    const w = watchers.get(oldId);
+    stopWatcher(oldId);
+    if (chief.token) chiefs.delete(chief.token);
+    byChiefId.delete(oldId);
+    try { fs.unlinkSync(configFileOf(oldId)); } catch (_) { /* a conversation has none */ }
+
+    // `coming`: a terminal's CLI has been asked for and is not up yet.
+    Object.assign(chief, { chiefId, token, inbox, conns: 0, linkedOnce: !!inbox, staleIds: false, coming: !inbox });
+    if (token) chiefs.set(token, chief);
+    byChiefId.set(chiefId, chief);
+
+    approvals = rules.rekeyApprovals(approvals, oldId, chiefId);
+    const next = new Map();
+    for (const [targetId, items] of queues) {
+      for (const it of items) {
+        if (it.chiefId === oldId) it.chiefId = chiefId;
+        if (it.targetId === oldId) it.targetId = chiefId;
+      }
+      const key = targetId === oldId ? chiefId : targetId;
+      next.set(key, [...(next.get(key) || []), ...items]);
+    }
+    queues = next;
+
+    startWatcher(chief);
+    if (w) {
+      const now = watchers.get(chiefId);
+      Object.assign(now, { snapshot: w.snapshot || now.snapshot, pending: w.pending, note: w.note, workspaces: w.workspaces, names: w.names });
+      if (now.pending.length) {
+        now.batchTimer = setTimeout(() => flushNote(chiefId), T.noteBatchMs);
+        if (now.batchTimer.unref) now.batchTimer.unref();
+      }
+    }
+    if (chief.coming) {
+      // Up, gone, or waited long enough: from then on a write is judged as any other.
+      const up = () => { const x = statusOf(chiefId); return byChiefId.get(chiefId) !== chief || chief.token !== token || (x.status === rules.STATUS.READY && !!x.agent) || x.status === rules.STATUS.ENDED; };
+      waitFor(up, AGENT_READY_MAX_MS).then(() => { if (chief.token === token) chief.coming = false; }).catch(() => {});
+    }
+    // The cards leave the old Chief's place and show at the new one.
+    if (adapter.onApprovalsChanged) {
+      try { adapter.onApprovalsChanged(before, []); } catch (e) { log('warn', `approval notify failed: ${e.message}`); }
+    }
+    notifyApprovals(chief);
+    if (queues.has(chiefId)) pump(chiefId);
+    log('info', `Chief ${oldId} of ${chief.projectPath} goes on as ${chiefId} on ${machine}`);
+  }
+
+  /**
+   * Frame's own message into a registered Chief, as a note is written: at
+   * its prompt, never into a draft. `{ ok }`.
+   */
+  function tell(chiefId, text) {
+    const chief = byChiefId.get(chiefId);
+    if (!chief || typeof text !== 'string' || !text.trim()) return { ok: false };
+    enqueueDelivery(chief, chiefId, text, { expectAgent: true, system: true });
+    return { ok: true };
+  }
+
   /**
    * Register a Chief that is a conversation on Frame's own screen
    * (chief-chat-screen): no token and no socket, its tools come in through
    * `callTool`. `inbox` = { ready() → boolean, deliver(text) → false to try
    * again } takes what Frame writes to it; while it is not ready, notes wait
-   * and merge, as they do for a terminal Chief at work.
+   * and merge, as they do for a terminal Chief at work. `from`: the id of this
+   * project's terminal Chief, which becomes this one (`move`).
    */
-  function registerChat({ chiefId, projectPath, inbox } = {}) {
+  function registerChat({ chiefId, projectPath, inbox, from = null } = {}) {
     if (!chiefId || !projectPath || !inbox) throw new Error('registerChat needs chiefId, projectPath and inbox');
+    const moving = movable(from, chiefId, projectPath);
     stopChief(chiefId, { reason: 'The Chief restarted.' });
+    if (moving) {
+      move(moving, { chiefId, inbox });
+      return publicChief(moving);
+    }
     const chief = { token: null, chiefId, projectPath, inbox, conns: 0, linkedOnce: true };
     byChiefId.set(chiefId, chief);
     startWatcher(chief);
@@ -1611,9 +1710,11 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
    * session: `claude --mcp-config <file> --allowedTools 'mcp__frame-lead__*'`.
    * A Chief already registered for the terminal gets a fresh token (a restart).
    * With `resumeSessionId` the command resumes that conversation (`--resume`),
-   * connected the same way as a fresh one.
+   * connected the same way as a fresh one. `from`: the id of this project's
+   * conversation Chief, which becomes this one (`move`); terminal ids are
+   * this run's own then, so none is stale.
    */
-  async function startChief({ chiefId, projectPath, platform = process.platform, resumeSessionId = null } = {}) {
+  async function startChief({ chiefId, projectPath, platform = process.platform, resumeSessionId = null, from = null } = {}) {
     if (!chiefId || !projectPath) throw new Error('startChief needs chiefId and projectPath');
     // It reaches a command line: a UUID, nothing else.
     if (resumeSessionId && !isSessionId(resumeSessionId)) throw new Error('Unreadable session id');
@@ -1621,9 +1722,15 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
     const sock = await ensureServer();
     const mcp = materialize();
     const token = proto.generateToken();
-    const chief = { token, chiefId, projectPath, conns: 0, linkedOnce: false, staleIds: !!resumeSessionId };
-    chiefs.set(token, chief);
-    byChiefId.set(chiefId, chief);
+    // Looked up only now: nothing may come between finding the Chief and moving it.
+    const moving = movable(from, chiefId, projectPath);
+    const chief = moving || { token, chiefId, projectPath, conns: 0, linkedOnce: false, staleIds: !!resumeSessionId };
+    if (moving) {
+      move(moving, { chiefId, token });
+    } else {
+      chiefs.set(token, chief);
+      byChiefId.set(chiefId, chief);
+    }
     const config = {
       mcpServers: {
         [MCP_SERVER_KEY]: {
@@ -1634,11 +1741,11 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
         }
       }
     };
-    const configFile = path.join(runDir, `lead-${String(chiefId).replace(/[^A-Za-z0-9._-]/g, '_')}.json`);
+    const configFile = configFileOf(chiefId);
     fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
     try { fs.chmodSync(configFile, 0o600); } catch (_) { /* Windows */ }
     const command = `claude ${resumeSessionId ? `--resume ${resumeSessionId} ` : ''}--mcp-config ${shellQuote(configFile, platform)} --allowedTools ${shellQuote(ALLOWED_TOOLS, platform)}`;
-    startWatcher(chief);
+    if (!moving) startWatcher(chief);
     log('info', `Chief ${chiefId} registered for ${projectPath} on ${machine}`);
     return { command, configFile, mode: getMode(projectPath) };
   }
@@ -1656,7 +1763,7 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
       for (const it of items) if (it.chiefId === chiefId) settle(it, { outcome: 'cancelled', reason });
       if (keep.length) queues.set(targetId, keep); else queues.delete(targetId);
     }
-    try { fs.unlinkSync(path.join(runDir, `lead-${String(chiefId).replace(/[^A-Za-z0-9._-]/g, '_')}.json`)); } catch (_) { /* gone */ }
+    try { fs.unlinkSync(configFileOf(chiefId)); } catch (_) { /* gone */ }
     return true;
   }
 
@@ -1708,6 +1815,8 @@ function createLeadHost({ machine, machineLabel = null, adapter, homeDir = os.ho
     queueStart,
     queuePrompt,
     registerChat,
+    tell,
+    hasDraft,
     callTool,
     instructions,
     readPromptFor,
