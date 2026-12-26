@@ -1,0 +1,24 @@
+{
+  "slug": "chief-kind-switch",
+  "title": "Chief kind switch",
+  "phase": "tasks_generated",
+  "generated_task_ids": [
+    "task-spec-chief-kind-switch-T01",
+    "task-spec-chief-kind-switch-T02",
+    "task-spec-chief-kind-switch-T03",
+    "task-spec-chief-kind-switch-T04",
+    "task-spec-chief-kind-switch-T05",
+    "task-spec-chief-kind-switch-T06",
+    "task-spec-chief-kind-switch-T07",
+    "task-spec-chief-kind-switch-T08",
+    "task-spec-chief-kind-switch-T09",
+    "task-spec-chief-kind-switch-T10",
+    "task-spec-chief-kind-switch-T11"
+  ],
+  "ai_tool": "claude-code",
+  "created_at": "2026-12-26T09:08:11Z",
+  "updated_at": "2026-12-26T09:19:40.734Z",
+  "last_phase_at": "2026-12-26T09:19:40.456Z",
+  "flow_mode": "full-auto",
+  "implement_mode": "autonomous"
+}
