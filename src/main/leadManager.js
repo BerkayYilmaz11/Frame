@@ -18,6 +18,12 @@
  * A server too old for that has a terminal Chief (lead-agent T12): Start, mode
  * and decisions are forwarded, and its `lead.approvals` come back as
  * LEAD_APPROVALS with desktop ids.
+ *
+ * A Chief can also run in its terminal by choice (chief-kind-switch): the
+ * same Claude session, moved there by chiefChatHost through `chiefTerminal`
+ * below. For this Mac's, LEAD_START / LEAD_STOP / LEAD_QUEUE_START /
+ * LEAD_LINK / LEAD_RESUME_CHECK serve the project's Chief terminal, and
+ * only while the project's kind is terminal.
  */
 
 const fs = require('fs');
@@ -31,6 +37,8 @@ const agentSessions = require('./agentSessionsService');
 const { METHODS, callChief } = require('../shared/chiefChat');
 const transcript = require('../shared/leadTranscript');
 const { LINK, linkFrom } = require('../shared/chiefLink');
+const { STATUS } = require('../shared/leadRules');
+const { KINDS } = require('../shared/chiefKind');
 const ptyManager = require('./ptyManager');
 const sessionRestore = require('./sessionRestore');
 const claudeSessionsManager = require('./claudeSessionsManager');
@@ -40,6 +48,8 @@ const { isServerTerminalId, splitDesktopTerminalId, desktopTerminalId } = requir
 
 const SCREEN_TIMEOUT_MS = 3000;
 const OPEN_TERMINAL_TIMEOUT_MS = 15000;
+const SHELL_READY_MAX_MS = 6000; // a new Chief terminal's shell, before the resume is typed (as in leadHost)
+const SHELL_POLL_MS = 100;
 const MACHINE = 'desktop';
 const CHIEF_CALL_TIMEOUT_MS = 90000; // a first message starts a session there
 
@@ -53,8 +63,9 @@ const openWaiters = new Map();   // requestId → resolve
  * A terminal the Chief opens for a queue item (work-queue D11): the renderer
  * creates it, so it is a lane the user sees (main-created PTYs are invisible
  * to the renderer), filed under its project, with the item as its assignment.
+ * `lead`: the project's Chief terminal instead (chief-kind-switch).
  */
-function openTerminal({ projectPath, workspaceId = 'main', cwd, name = null, assignment = null } = {}) {
+function openTerminal({ projectPath, workspaceId = 'main', cwd, name = null, assignment = null, lead = false } = {}) {
   if (!mainWindow || mainWindow.isDestroyed()) return Promise.reject(new Error('No Frame window to open a terminal in.'));
   const requestId = crypto.randomBytes(6).toString('hex');
   return new Promise((resolve, reject) => {
@@ -64,7 +75,7 @@ function openTerminal({ projectPath, workspaceId = 'main', cwd, name = null, ass
       if (reply && reply.terminalId) resolve(reply.terminalId);
       else reject(new Error((reply && reply.error) || 'The terminal could not be opened.'));
     });
-    send(IPC.LEAD_OPEN_TERMINAL_REQUEST, { requestId, projectPath, workspaceId: typeof workspaceId === 'string' && workspaceId ? workspaceId : 'main', cwd, name, assignment });
+    send(IPC.LEAD_OPEN_TERMINAL_REQUEST, { requestId, projectPath, workspaceId: typeof workspaceId === 'string' && workspaceId ? workspaceId : 'main', cwd, name, assignment, ...(lead ? { lead: true } : {}) });
   });
 }
 
@@ -87,23 +98,34 @@ function claudeConfigDir() {
   return process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 }
 
-/** A terminal's transcript: the SessionStart report, else ~/.claude/sessions/<pid>.json (D16). */
-async function transcriptFor(terminalId) {
-  const reported = sessionRestore.transcriptFor(terminalId);
-  if (reported && reported.transcriptPath && fs.existsSync(reported.transcriptPath)) return reported.transcriptPath;
+/** Where the CLI keeps a session's transcript, whether or not the file is there. */
+function transcriptPathOf(sessionFile) {
+  return transcript.transcriptPathFromSession(sessionFile, {
+    projectsDir: claudeSessionsManager.projectsDir(),
+    encodeProjectPath: claudeSessionsManager.encodeProjectPath,
+    join: path.join
+  });
+}
+
+/** What the CLI's own ~/.claude/sessions/<pid>.json says runs in a terminal: `{ sessionId, transcriptPath }` or null. */
+async function pidSession(terminalId) {
   const pid = await ptyManager.getForegroundPid(terminalId);
   if (!pid) return null;
   try {
     const sessionFile = JSON.parse(fs.readFileSync(path.join(claudeConfigDir(), 'sessions', `${pid}.json`), 'utf8'));
-    const file = transcript.transcriptPathFromSession(sessionFile, {
-      projectsDir: claudeSessionsManager.projectsDir(),
-      encodeProjectPath: claudeSessionsManager.encodeProjectPath,
-      join: path.join
-    });
-    return file && fs.existsSync(file) ? file : null;
+    const transcriptPath = transcriptPathOf(sessionFile);
+    return transcriptPath ? { sessionId: sessionFile.sessionId, transcriptPath } : null;
   } catch (_) {
     return null;
   }
+}
+
+/** A terminal's transcript: the SessionStart report, else ~/.claude/sessions/<pid>.json (D16). */
+async function transcriptFor(terminalId) {
+  const reported = sessionRestore.transcriptFor(terminalId);
+  if (reported && reported.transcriptPath && fs.existsSync(reported.transcriptPath)) return reported.transcriptPath;
+  const found = await pidSession(terminalId);
+  return found && fs.existsSync(found.transcriptPath) ? found.transcriptPath : null;
 }
 
 /** Conductor and worker lanes of a running orchestration session (read-only to the Chief). */
@@ -194,6 +216,41 @@ const adapter = {
   onApprovalSettled: (chief, record) => { if (chats) chats.approvalSettled(chief, record); },
   onWorkStarted: (how) => analytics.track('chief_work_started', { how })
 };
+
+/**
+ * A new terminal's shell is at its prompt (it turns bracketed paste on), or
+ * the time is up. Typed earlier, the programs a shell profile runs would read
+ * as the Chief starting and exiting.
+ */
+async function shellReady(terminalId) {
+  const until = Date.now() + SHELL_READY_MAX_MS;
+  while (!ptyManager.pasteMode(terminalId) && Date.now() < until) await new Promise((r) => setTimeout(r, SHELL_POLL_MS));
+}
+
+/**
+ * This Mac's Chief terminal, for chiefChatHost's switch (chief-kind-switch).
+ * The window creates it, as it creates every terminal the user sees; which
+ * conversation runs there is sessionRestore's record (its SessionStart
+ * report), else the CLI's own pid file.
+ */
+const chiefTerminal = {
+  find: (projectPath) => ptyManager.leadTerminalOf(projectPath),
+  open: async (projectPath) => ptyManager.leadTerminalOf(projectPath) || openTerminal({ projectPath, cwd: projectPath, name: 'Chief', lead: true }),
+  shellReady,
+  status: (id) => ptyManager.agentStatus(id),
+  write: (id, data) => ptyManager.writeToTerminal(id, data),
+  session: async (id) => sessionRestore.sessionOf(id) || pidSession(id),
+  // With the transcript's place, so a relaunch can resume it before its CLI has reported.
+  started: (id, projectPath, session) => sessionRestore.chiefStarted(id, projectPath, session && { ...session, transcriptPath: session.transcriptPath || transcriptPathOf({ sessionId: session.sessionId, cwd: projectPath }) }),
+  stopped: (id) => sessionRestore.chiefStopped(id),
+  close: (id) => ptyManager.destroyTerminal(id)
+};
+
+/** Frame itself is moving this terminal's Chief right now: its exit is no reason to end it. */
+function movingChief(terminalId) {
+  const chief = host && host.chiefsFor(null).find((c) => c.chiefId === terminalId);
+  return !!(chief && chats && chats.moving(chief.projectPath));
+}
 
 // ─── server Chiefs (T12) ───────────────────────────────────
 
@@ -333,6 +390,7 @@ function init(window) {
     lead: host,
     storeFile: path.join(require('electron').app.getPath('userData'), 'chief-chats.json'),
     emit: (name, payload) => send(name === 'event' ? IPC.CHIEF_EVENT : IPC.CHIEF_STATE, { ...payload, serverKey: null }),
+    terminal: chiefTerminal,
     logger
   });
   ptyManager.onTerminalExit((terminalId) => {
@@ -352,22 +410,65 @@ function setupIPC(ipcMain) {
   // A project that leaves Frame takes its Chief's session with it; the conversation is kept.
   ipcMain.on(IPC.REMOVE_PROJECT_FROM_REGISTRY, (event, projectPath) => { if (chats) chats.leave(projectPath).catch(() => {}); });
 
-  // The terminal Chief of an older server (lead-agent T12); a conversation starts with its first message.
-  ipcMain.handle(IPC.LEAD_START, async (event, { terminalId } = {}) => {
-    const route = serverRoute(terminalId);
-    if (!route) return { ok: false, error: 'That server is not connected.' };
+  // A Chief in its terminal: a server's (lead-agent T12), or this Mac's while
+  // the project's kind is terminal (chief-kind-switch). A conversation starts
+  // with its first message instead.
+  ipcMain.handle(IPC.LEAD_START, async (event, { projectPath, terminalId, resume = false } = {}) => {
+    if (isServerTerminalId(terminalId)) {
+      const route = serverRoute(terminalId);
+      if (!route) return { ok: false, error: 'That server is not connected.' };
+      try {
+        const res = await route.link.call('lead.start', { terminalId: route.serverTerminalId });
+        analytics.track('chief_started', { machine: 'server', mode: res.mode });
+        return { ok: true, command: res.command, mode: res.mode };
+      } catch (e) {
+        return { ok: false, error: e.message };
+      }
+    }
+    if (!host || !chats) return { ok: false, error: 'Chief host not ready' };
+    if (!terminalId || !ptyManager.isLeadTerminal(terminalId) || ptyManager.leadTerminalOf(projectPath) !== terminalId) {
+      return { ok: false, error: 'Not this project\'s Chief terminal' };
+    }
+    // One Chief per project: while it is a conversation, nothing starts in a terminal.
+    if (chats.kind(projectPath) !== KINDS.TERMINAL || chats.moving(projectPath)) {
+      return resume ? { ok: false, nothingToResume: true } : { ok: false, error: 'This project\'s Chief is a conversation. Use "Continue in a terminal" on the Chief screen.' };
+    }
+    // `resume`: Frame bringing back the Chief that ran at the last quit. No
+    // saved one is the ordinary case, not an error.
+    const saved = resume ? sessionRestore.savedChief(projectPath) : null;
+    if (resume && !saved) return { ok: false, nothingToResume: true };
     try {
-      const res = await route.link.call('lead.start', { terminalId: route.serverTerminalId });
-      analytics.track('chief_started', { machine: 'server', mode: res.mode });
+      if (saved) await shellReady(terminalId);
+      const res = await host.startChief({ chiefId: terminalId, projectPath, resumeSessionId: saved ? saved.sessionId : null });
+      sessionRestore.chiefStarted(terminalId, projectPath, saved);
+      // Counts the user's starts; a relaunch is not one.
+      if (!saved) analytics.track('chief_started', { machine: 'local', mode: res.mode });
       return { ok: true, command: res.command, mode: res.mode };
     } catch (e) {
+      logger.error('lead', `startChief failed: ${e.message}`);
       return { ok: false, error: e.message };
     }
   });
 
+  // Did the resumed Chief come up? One that exits at once is gone before the
+  // foreground poll sees it, so look now. Back at the shell: it is not running.
+  ipcMain.handle(IPC.LEAD_RESUME_CHECK, (event, { terminalId } = {}) => {
+    const s = ptyManager.agentStatus(terminalId);
+    if (s.status !== STATUS.READY || s.agent) return true;
+    if (movingChief(terminalId)) return true; // the switch checks its own resume
+    if (host) host.stopChief(terminalId, { reason: 'The Chief could not be resumed.' });
+    sessionRestore.chiefStopped(terminalId);
+    return false;
+  });
+
   ipcMain.on(IPC.LEAD_STOP, (event, { terminalId } = {}) => {
-    const route = serverRoute(terminalId);
-    if (route) route.link.call('lead.stop', { terminalId: route.serverTerminalId }).catch(() => {});
+    if (isServerTerminalId(terminalId)) {
+      const route = serverRoute(terminalId);
+      if (route) route.link.call('lead.stop', { terminalId: route.serverTerminalId }).catch(() => {});
+      return;
+    }
+    // Frame's own `/exit` on the way back to the conversation: the Chief goes on there, cards and all.
+    if (host && terminalId && !movingChief(terminalId)) host.stopChief(terminalId, { reason: 'The Chief session ended.' });
   });
 
   // Modes are per (project, machine): a server Chief's mode lives on its server.
@@ -396,9 +497,12 @@ function setupIPC(ipcMain) {
 
   // Start queue (work-queue T12): the Chief of that terminal works its machine's queue.
   ipcMain.handle(IPC.LEAD_QUEUE_START, async (event, { terminalId } = {}) => {
-    const route = serverRoute(terminalId);
-    if (!route) return { ok: false, reason: 'That server is not connected.' };
-    try { return await route.link.call('lead.queueStart', { terminalId: route.serverTerminalId }); } catch (e) { return { ok: false, reason: e.message }; }
+    if (isServerTerminalId(terminalId)) {
+      const route = serverRoute(terminalId);
+      if (!route) return { ok: false, reason: 'That server is not connected.' };
+      try { return await route.link.call('lead.queueStart', { terminalId: route.serverTerminalId }); } catch (e) { return { ok: false, reason: e.message }; }
+    }
+    return host ? host.queueStart(terminalId) : { ok: false, reason: 'Chief host not ready' };
   });
 
   ipcMain.handle(IPC.LEAD_SERVER_TARGETS, (event, { projectPath } = {}) => serverChiefTargets(projectPath));
@@ -423,6 +527,7 @@ function setupIPC(ipcMain) {
   // typed there (a plain `claude`)? A server that is away or cannot answer is
   // `unknown`, never "not connected".
   ipcMain.handle(IPC.LEAD_LINK, async (event, { terminalId } = {}) => {
+    if (!isServerTerminalId(terminalId)) return host ? linkFrom(host.chiefsFor(null), terminalId) : LINK.UNKNOWN;
     const route = serverRoute(terminalId);
     if (!route) return LINK.UNKNOWN;
     try {
@@ -475,4 +580,4 @@ function shutdown() {
   host = null;
 }
 
-module.exports = { init, setupIPC, getHost, shutdown, decideOnServer, _adapter: adapter };
+module.exports = { init, setupIPC, getHost, shutdown, decideOnServer, _adapter: adapter, _chiefTerminal: chiefTerminal };

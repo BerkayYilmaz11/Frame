@@ -1426,7 +1426,7 @@
           "purpose": "find(projectPath) → id | null     the project's Chief terminal"
         }
       },
-      "sizeBytes": 30825,
+      "sizeBytes": 31070,
       "extraction": {
         "status": "parsed"
       },
@@ -8578,7 +8578,8 @@
         "getHost",
         "shutdown",
         "decideOnServer",
-        "_adapter"
+        "_adapter",
+        "_chiefTerminal"
       ],
       "depends": [
         "fs",
@@ -8592,6 +8593,8 @@
         "shared/chiefChat",
         "shared/leadTranscript",
         "shared/chiefLink",
+        "shared/leadRules",
+        "shared/chiefKind",
         "ptyManager",
         "sessionRestore",
         "claudeSessionsManager",
@@ -8610,25 +8613,26 @@
       ],
       "functions": {
         "openTerminal": {
-          "line": 57,
+          "line": 68,
           "params": [
             "{ projectPath",
             "workspaceId = 'main'",
             "cwd",
             "name = null",
-            "assignment = null } = {}"
+            "assignment = null",
+            "lead = false } = {}"
           ],
           "purpose": "A terminal the Chief opens for a queue item (work-queue D11): the renderer"
         },
         "send": {
-          "line": 71,
+          "line": 82,
           "params": [
             "channel",
             "payload"
           ]
         },
         "readScreen": {
-          "line": 76,
+          "line": 87,
           "params": [
             "terminalId",
             "lines",
@@ -8638,24 +8642,38 @@
           "purpose": "Plain screen text from the renderer's xterm (D5); null when it cannot answer. `full`: the whole screen, not just up to the cursor."
         },
         "claudeConfigDir": {
-          "line": 86
+          "line": 97
+        },
+        "transcriptPathOf": {
+          "line": 102,
+          "params": [
+            "sessionFile"
+          ],
+          "purpose": "Where the CLI keeps a session's transcript, whether or not the file is there."
+        },
+        "pidSession": {
+          "line": 111,
+          "params": [
+            "terminalId"
+          ],
+          "purpose": "What the CLI's own ~/.claude/sessions/<pid>.json says runs in a terminal: `{ sessionId, transcriptPath }` or null."
         },
         "transcriptFor": {
-          "line": 91,
+          "line": 124,
           "params": [
             "terminalId"
           ],
           "purpose": "A terminal's transcript: the SessionStart report, else ~/.claude/sessions/<pid>.json (D16)."
         },
         "orchestrationIds": {
-          "line": 110,
+          "line": 132,
           "params": [
             "projectPath"
           ],
           "purpose": "Conductor and worker lanes of a running orchestration session (read-only to the Chief)."
         },
         "createWorkspace": {
-          "line": 129,
+          "line": 151,
           "params": [
             "projectPath",
             "{ nameHint = null",
@@ -8665,7 +8683,7 @@
           "purpose": "A workspace for a Chief start (chief-delegation-without-the-queue T06):"
         },
         "prepareRun": {
-          "line": 142,
+          "line": 164,
           "params": [
             "projectPath",
             "{ kind",
@@ -8678,25 +8696,39 @@
           "purpose": "The run preparation the queue uses (agentRunPrep), for a Chief start. A"
         },
         "specWorkspace": {
-          "line": 157,
+          "line": 179,
           "params": [
             "projectPath",
             "slug"
           ],
           "purpose": "The workspace a spec already lives in, for a Chief start (B4): `{ id, name,"
         },
+        "shellReady": {
+          "line": 225,
+          "params": [
+            "terminalId"
+          ],
+          "purpose": "A new terminal's shell is at its prompt (it turns bracketed paste on), or"
+        },
+        "movingChief": {
+          "line": 250,
+          "params": [
+            "terminalId"
+          ],
+          "purpose": "Frame itself is moving this terminal's Chief right now: its exit is no reason to end it."
+        },
         "server": {
-          "line": 200
+          "line": 257
         },
         "serverRoute": {
-          "line": 205,
+          "line": 262,
           "params": [
             "terminalId"
           ],
           "purpose": "`{ link, serverTerminalId, info }` for a server Chief's desktop id, or null."
         },
         "toDesktopRecord": {
-          "line": 214,
+          "line": 271,
           "params": [
             "rec",
             "key"
@@ -8704,14 +8736,14 @@
           "purpose": "Server-local ids in an approval record → desktop ids, so the renderer can name the target."
         },
         "forwardServerApprovals": {
-          "line": 218,
+          "line": 275,
           "params": [
             "payload",
             "key"
           ]
         },
         "chiefKind": {
-          "line": 238,
+          "line": 295,
           "params": [
             "link",
             "serverProjectPath"
@@ -8719,21 +8751,21 @@
           "purpose": "A server's own answer: one without the conversation does not know `chief.*`."
         },
         "serverChiefs": {
-          "line": 255,
+          "line": 312,
           "params": [
             "projectPath"
           ],
           "purpose": "Servers that hold workspaces of this project, each with its clone path:"
         },
         "machines": {
-          "line": 280,
+          "line": 337,
           "params": [
             "projectPath"
           ],
           "purpose": "Where a project has a Chief: this Mac first, then its servers."
         },
         "toProjects": {
-          "line": 288,
+          "line": 345,
           "params": [
             "channel",
             "payload",
@@ -8742,7 +8774,7 @@
           "purpose": "What a server says of one of its clones → the window, for each project here that has it."
         },
         "callServerChief": {
-          "line": 296,
+          "line": 353,
           "params": [
             "{ serverKey",
             "projectPath",
@@ -8752,23 +8784,23 @@
           "purpose": "One request to the Chief on a server, as callChief is for this Mac's."
         },
         "init": {
-          "line": 312,
+          "line": 369,
           "params": [
             "window"
           ]
         },
         "getHost": {
-          "line": 344,
+          "line": 402,
           "purpose": "The desktop host (T12's server bridge and tests)."
         },
         "setupIPC": {
-          "line": 348,
+          "line": 406,
           "params": [
             "ipcMain"
           ]
         },
         "decideOnServer": {
-          "line": 460,
+          "line": 565,
           "params": [
             "serverKey",
             "{ approvalId",
@@ -8779,7 +8811,7 @@
           "purpose": "A server Chief's approval, decided here; the server applies the first decision only."
         },
         "shutdown": {
-          "line": 471,
+          "line": 576,
           "purpose": "Before the agent sessions close: cards that end now still leave their line in the conversation."
         }
       },
@@ -8789,6 +8821,7 @@
           "CHIEF_MACHINES",
           "REMOVE_PROJECT_FROM_REGISTRY",
           "LEAD_START",
+          "LEAD_RESUME_CHECK",
           "LEAD_STOP",
           "LEAD_MODE_GET",
           "LEAD_MODE_SET",
@@ -8806,7 +8839,7 @@
           "channel"
         ]
       },
-      "sizeBytes": 24040,
+      "sizeBytes": 29955,
       "extraction": {
         "status": "parsed"
       },
@@ -8819,17 +8852,21 @@
           "decideOnServer": "95fb498338b936a5",
           "getHost": "342291fb849308f9",
           "machines": "b417ae2d44ffcaaf",
+          "movingChief": "c37462fde9d7ee1f",
           "openTerminal": "cc4b0e760102b4b6",
           "orchestrationIds": "09cf2bc3a3a897fc",
+          "pidSession": "4a66f04bdc9e4d44",
           "prepareRun": "fc99eb4b17edb677",
           "readScreen": "5453e93fb6b6c35b",
           "serverChiefs": "a252c767d36beca1",
           "serverRoute": "da1c3ebd33df7df5",
+          "shellReady": "1db10f317ce80b52",
           "shutdown": "e4cf0a0377c48ac4",
           "specWorkspace": "96122fbd3276c28c",
           "toDesktopRecord": "b0106d43a6535737",
           "toProjects": "561eeb4ee57ea6c3",
-          "transcriptFor": "5526c60a58c5e60f"
+          "transcriptFor": "5526c60a58c5e60f",
+          "transcriptPathOf": "493adbb98fbea387"
         }
       }
     },
@@ -32004,7 +32041,7 @@
           "LEAD_SCREEN_REPLY"
         ]
       },
-      "sizeBytes": 50133,
+      "sizeBytes": 50353,
       "extraction": {
         "status": "parsed"
       },
@@ -41287,7 +41324,7 @@
       ],
       "depends": [],
       "functions": {},
-      "sizeBytes": 31243,
+      "sizeBytes": 31661,
       "extraction": {
         "status": "parsed"
       },
@@ -46005,7 +46042,7 @@
           ]
         }
       },
-      "sizeBytes": 9944,
+      "sizeBytes": 10050,
       "extraction": {
         "status": "parsed"
       },
@@ -46058,6 +46095,7 @@
         "os",
         "path",
         "node:module",
+        "src/shared/ipcChannels",
         "src/main/sessionRestore",
         "src/main/leadManager",
         "src/main/fsSafe",
@@ -46065,21 +46103,36 @@
       ],
       "functions": {
         "launch": {
-          "line": 55,
+          "line": 78,
           "params": [
-            "projects"
+            "projects",
+            "kinds = { [A]",
+            "[B]"
           ],
-          "purpose": "Frame starts: main's modules read what the last run left; `projects` is the store file."
+          "purpose": "Frame starts: main's modules read what the last run left; `projects` is the"
+        },
+        "openChiefTerminal": {
+          "line": 93,
+          "params": [
+            "id",
+            "projectPath"
+          ]
+        },
+        "transcript": {
+          "line": 65,
+          "params": [
+            "id"
+          ]
         }
       },
-      "sizeBytes": 5927,
+      "sizeBytes": 14380,
       "extraction": {
         "status": "parsed"
       },
       "provenance": {
         "description": "952eea44c334cd8a",
         "purposes": {
-          "launch": "1246e762d5abc0a9"
+          "launch": "6ae57cbfbdbe28c8"
         }
       }
     },
@@ -57137,6 +57190,6 @@
       "truncated": false,
       "samples": []
     },
-    "revision": "b106ae6aa3da45d9d4cf249651f967c0effe58dc01954b43d2853185fe7de126"
+    "revision": "2fd142d3734aec44d6e20a860105776782021223784df271c030b50a420cfa72"
   }
 }

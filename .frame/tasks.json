@@ -11923,13 +11923,13 @@
       "title": "Wire this Mac in `src/main/leadManager.js`: the terminal adapter (ptyManager, sessionRestore, the CLI's pid file, the window's open-terminal request with `lead` in `src/renderer/terminalManager.js`), and the local terminal Chief's `LEAD_START` (refused for a conversation), `LEAD_STOP`, `LEAD_QUEUE_START`, `LEAD_LINK` and `LEAD_RESUME_CHECK` (`src/shared/ipcChannels.js`) as on `upstream/main`, with their cases back in `test/chiefRestore.test.js` and `test/chiefStart.test.js`",
       "description": "",
       "source": "spec:chief-kind-switch:T05",
-      "status": "pending",
+      "status": "completed",
       "priority": "medium",
       "category": "feature",
       "context": "From spec: chief-kind-switch",
       "createdAt": "2026-12-26T09:19:40.734Z",
-      "updatedAt": "2026-12-26T09:19:40.734Z",
-      "completedAt": null
+      "updatedAt": "2026-12-26T10:04:21.969Z",
+      "completedAt": "2026-12-26T10:04:21.969Z"
     },
     {
       "id": "task-spec-chief-kind-switch-T06",
@@ -12010,7 +12010,7 @@
       "completedAt": null
     }
   ],
-  "lastUpdated": "2026-12-26T09:55:02.146Z",
+  "lastUpdated": "2026-12-26T10:04:22.087Z",
   "metadata": {
     "totalCreated": 935
   }

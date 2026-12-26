@@ -26,3 +26,10 @@ _Captured: 2026-12-26 · 4 file change(s)_
 _Captured: 2026-12-26 · 2 file change(s)_
 
 ---
+## T05 — This Mac's wiring
+
+`leadManager` builds the `chiefTerminal` adapter for the switch and serves this Mac's Chief terminal again through `LEAD_START` (with `resume`), `LEAD_RESUME_CHECK`, `LEAD_STOP`, `LEAD_QUEUE_START` and `LEAD_LINK`, as on `upstream/main`; a local start is refused while the project's kind is a conversation. `LEAD_STOP` and `LEAD_RESUME_CHECK` ignore a Chief that `chiefChatHost` is moving, or Frame's own `/exit` would cancel its cards. `test/chiefRestore.test.js` has upstream's cases back for the terminal kind; `test/chiefStart.test.js` follows with T08 because it drives the lane, and `test/chiefLink.test.js` (outside the plan's Files) was updated with the user's approval.
+
+_Captured: 2026-12-26 · 7 file change(s)_
+
+---

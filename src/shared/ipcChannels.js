@@ -231,7 +231,8 @@ const IPC = {
   CHIEF_MACHINES: 'chief-machines',                  // renderer → main (invoke): { projectPath } → [{ serverKey, label, kind: 'chat'|'terminal', connected }] — where the project has a Chief
   CHIEF_EVENT: 'chief-event',                        // main → renderer: { projectPath, serverKey, event } — one event of the conversation (agentSessionHost's)
   CHIEF_STATE: 'chief-state',                        // main → renderer: { projectPath, serverKey, state } — its status, waiting messages, open requests
-  LEAD_START: 'lead-start',                          // renderer → main (invoke): { projectPath, terminalId } → { command, mode } — register the Chief, get its launch command
+  LEAD_START: 'lead-start',                          // renderer → main (invoke): { projectPath, terminalId, resume? } → { command, mode } — register the Chief of a Chief terminal, get its launch command; `resume`: the one that ran at the last quit, or { nothingToResume }. This Mac's only while the project's kind is terminal (chief-kind-switch)
+  LEAD_RESUME_CHECK: 'lead-resume-check',            // renderer → main (invoke): { terminalId } → boolean — a resumed Chief is running; false: it failed and was unregistered
   LEAD_STOP: 'lead-stop',                            // renderer → main: { terminalId } — the Chief session ended
   LEAD_MODE_GET: 'lead-mode-get',                    // renderer → main (invoke): { projectPath } → 'user-guided' | 'full-auto'
   LEAD_MODE_SET: 'lead-mode-set',                    // renderer → main (invoke): { projectPath, mode } → the stored mode
@@ -242,7 +243,7 @@ const IPC = {
   LEAD_SERVER_TARGETS: 'lead-server-targets',        // renderer → main (invoke): { projectPath } → [{ serverKey, host, serverProjectPath }] — servers that should have a Chief
   LEAD_SCREEN_REQUEST: 'lead-screen-request',        // main → renderer: { requestId, terminalId, lines } — plain screen text, please
   LEAD_SCREEN_REPLY: 'lead-screen-reply',
-  LEAD_OPEN_TERMINAL_REQUEST: 'lead-open-terminal-request', // main → renderer: { requestId, projectPath, cwd, name, assignment } — open a visible terminal (work-queue)
+  LEAD_OPEN_TERMINAL_REQUEST: 'lead-open-terminal-request', // main → renderer: { requestId, projectPath, cwd, name, assignment, lead? } — open a visible terminal (work-queue); `lead`: the project's Chief terminal (chief-kind-switch)
   LEAD_OPEN_TERMINAL_REPLY: 'lead-open-terminal-reply',     // renderer → main: { requestId, terminalId?, error? }
   LEAD_QUEUE_START: 'lead-queue-start',                     // renderer → main (invoke): { terminalId } → { ok, reason? } — the Chief's Start queue button (work-queue)
   LEAD_NOTES_GET: 'lead-notes-get',                         // renderer → main (invoke): { projectPath, terminalId? } → boolean — event notes into the Chief (chief-single-point-of-contact)

@@ -618,6 +618,12 @@ function createChiefChatHost({ machine, sessions, lead, storeFile, emit, termina
     return roomOf(projectPath).kind;
   }
 
+  /** The switch itself runs right now: whoever sees its terminal's CLI come or go leaves the Chief alone. */
+  function isMoving(projectPath) {
+    const room = rooms.get(projectPath);
+    return !!(room && room.moving);
+  }
+
   /**
    * Run the Chief as the other kind, on the same Claude session.
    * → `{ ok, kind }` done · `{ ok, waiting }` it happens when the turn ends ·
@@ -685,7 +691,7 @@ function createChiefChatHost({ machine, sessions, lead, storeFile, emit, termina
   }
 
   return {
-    summary, open, state, send, takeBack, stop, fresh, queueStart, answer, settings, leave, close, approvalSettled, kind, switchKind,
+    summary, open, state, send, takeBack, stop, fresh, queueStart, answer, settings, leave, close, approvalSettled, kind, switchKind, moving: isMoving,
     readPrompt: (projectPath, terminalId) => lead.readPromptFor(projectPath, terminalId),
     answerPrompt: (projectPath, terminalId, reply) => lead.answerFor(projectPath, terminalId, reply)
   };
