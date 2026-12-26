@@ -68,3 +68,10 @@ Frame Settings ▸ Chief ▸ "Chief runs as" (Conversation / Terminal) writes th
 _Captured: 2026-12-26 · 2 file change(s)_
 
 ---
+## T11 — Docs: the two kinds of a Chief
+
+The guide's Chief entry, `README.md` and `src/server/README.md` describe the conversation and terminal kinds, the switch each way, Remote Control as something the user types, the Settings default and what a restart brings back. They describe the design; the real CLI and a real server were not exercised.
+
+_Captured: 2026-12-26 · 3 file change(s)_
+
+---

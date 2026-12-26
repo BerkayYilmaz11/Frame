@@ -121,6 +121,24 @@ terminals, from its tab beside Home.
 When a conversation gets long, **Clear context** lets the Chief start over. The
 messages stay on screen, and the agents and the queue keep going.
 
+A Chief runs as one of two kinds, and you can switch at any time without
+losing what it knows:
+
+- **Conversation** (the default): Frame's own screen, as above.
+- **Terminal**: the same session as Claude in a terminal. Choose **Continue in
+  a terminal** in the Chief's ⋯ menu. This is the kind to use with Claude's
+  Remote Control: type `/remote-control` in that terminal to steer the Chief
+  from your phone. Frame does not start Remote Control or answer its prompts.
+
+**Back to the conversation**, beside the terminal's mode chip, returns to
+Frame's screen. A switch waits for the Chief's turn to end, and you can take it
+back while it waits. What was said in the terminal is not shown in the
+conversation (a divider marks the stretch), but the Chief remembers it. Cards
+waiting on you and the send mode move along. After Frame restarts, the Chief
+is the kind it was: a conversation continues with your next message, a
+terminal Chief is resumed in its terminal. **Frame Settings ▸ Chief** sets the
+kind for Chiefs you have not moved yourself.
+
 A server has its own Chief, so the work goes on while your laptop is closed.
 
 ## Spec-driven

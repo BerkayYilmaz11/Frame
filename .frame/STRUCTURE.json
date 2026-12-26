@@ -120,7 +120,7 @@
       "exports": [],
       "depends": [],
       "functions": {},
-      "sizeBytes": 10995,
+      "sizeBytes": 12046,
       "extraction": {
         "status": "parsed"
       },
@@ -23830,7 +23830,7 @@
           "purpose": "Check the content against every rule the host relies on."
         }
       },
-      "sizeBytes": 41931,
+      "sizeBytes": 42411,
       "extraction": {
         "status": "parsed"
       },
@@ -38380,7 +38380,7 @@
       "exports": [],
       "depends": [],
       "functions": {},
-      "sizeBytes": 14621,
+      "sizeBytes": 15455,
       "extraction": {
         "status": "parsed"
       },
@@ -57310,6 +57310,6 @@
       "truncated": false,
       "samples": []
     },
-    "revision": "a1828df26f71fda50fc6ba05423f59b2eebf38baea18ba38337397e6dfac2527"
+    "revision": "47de65bfb711fe7a718888f0e541e9cabc0cbf02aa78d32880a1723fbc5de9b2"
   }
 }

@@ -12001,16 +12001,16 @@
       "title": "Describe the two kinds, the switch, Remote Control and what comes back after a restart in `src/renderer/guide/guideContent.js`, `README.md` and `src/server/README.md`",
       "description": "",
       "source": "spec:chief-kind-switch:T11",
-      "status": "pending",
+      "status": "completed",
       "priority": "medium",
       "category": "feature",
       "context": "From spec: chief-kind-switch",
       "createdAt": "2026-12-26T09:19:40.734Z",
-      "updatedAt": "2026-12-26T09:19:40.734Z",
-      "completedAt": null
+      "updatedAt": "2026-12-26T10:26:35.085Z",
+      "completedAt": "2026-12-26T10:26:35.085Z"
     }
   ],
-  "lastUpdated": "2026-12-26T10:24:17.131Z",
+  "lastUpdated": "2026-12-26T10:26:35.176Z",
   "metadata": {
     "totalCreated": 935
   }
