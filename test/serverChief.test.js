@@ -346,3 +346,16 @@ test('a restarted server reads the kind back: a terminal Chief stays one, and no
   const third = server(P);
   assert.equal((await third.methods['chief.open']({ projectPath: P })).state.kind, 'chat', 'and a conversation stays a conversation');
 });
+
+test('a server with the conversation but not the switch says what to update; the Chief stays as it is (chief-kind-switch T07)', async () => {
+  const P = project();
+  const run = server(P);
+  const mac = desktop(P, run.methods, { has: (method) => method !== 'chief.switch' });
+  try {
+    assert.equal((await mac.ask(IPC.CHIEF_MACHINES))[1].kind, 'chat');
+    const r = await mac.call({ method: 'switch', kind: 'terminal' });
+    assert.deepEqual([r.ok, r.reason], [false, 'outdated']);
+    assert.match(r.message, /devbox is too old[\s\S]*Update it under Servers/);
+    assert.equal((await mac.call({ method: 'summary' })).state.kind, 'chat');
+  } finally { mac.close(); }
+});

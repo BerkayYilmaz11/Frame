@@ -8784,23 +8784,23 @@
           "purpose": "One request to the Chief on a server, as callChief is for this Mac's."
         },
         "init": {
-          "line": 369,
+          "line": 373,
           "params": [
             "window"
           ]
         },
         "getHost": {
-          "line": 402,
+          "line": 406,
           "purpose": "The desktop host (T12's server bridge and tests)."
         },
         "setupIPC": {
-          "line": 406,
+          "line": 410,
           "params": [
             "ipcMain"
           ]
         },
         "decideOnServer": {
-          "line": 565,
+          "line": 569,
           "params": [
             "serverKey",
             "{ approvalId",
@@ -8811,7 +8811,7 @@
           "purpose": "A server Chief's approval, decided here; the server applies the first decision only."
         },
         "shutdown": {
-          "line": 576,
+          "line": 580,
           "purpose": "Before the agent sessions close: cards that end now still leave their line in the conversation."
         }
       },
@@ -8839,7 +8839,7 @@
           "channel"
         ]
       },
-      "sizeBytes": 29955,
+      "sizeBytes": 30319,
       "extraction": {
         "status": "parsed"
       },
@@ -16369,7 +16369,9 @@
         "settings",
         "refresh",
         "waiting",
-        "waitingCount"
+        "waitingCount",
+        "runsIn",
+        "switchKind"
       ],
       "depends": [
         "electron",
@@ -16378,28 +16380,28 @@
       ],
       "functions": {
         "emit": {
-          "line": 39,
+          "line": 48,
           "params": [
             "change"
           ]
         },
         "onChange": {
-          "line": 45,
+          "line": 54,
           "params": [
             "fn"
           ]
         },
         "blank": {
-          "line": 50,
+          "line": 59,
           "params": [
             "key"
           ]
         },
         "readSeen": {
-          "line": 58
+          "line": 67
         },
         "markSeen": {
-          "line": 62,
+          "line": 71,
           "params": [
             "projectPath",
             "m",
@@ -16408,7 +16410,7 @@
           ]
         },
         "leave": {
-          "line": 68,
+          "line": 77,
           "params": [
             "projectPath",
             "m"
@@ -16416,37 +16418,37 @@
           "purpose": "This window cannot hear the server from here on (or could not until now)."
         },
         "machinesOf": {
-          "line": 73,
+          "line": 82,
           "params": [
             "projectPath"
           ]
         },
         "ensure": {
-          "line": 78,
+          "line": 87,
           "params": [
             "projectPath",
             "key"
           ]
         },
         "readSelected": {
-          "line": 92
+          "line": 101
         },
         "selected": {
-          "line": 97,
+          "line": 106,
           "params": [
             "projectPath"
           ],
           "purpose": "The remembered machine, this Mac when that one is not there."
         },
         "select": {
-          "line": 102,
+          "line": 111,
           "params": [
             "projectPath",
             "key"
           ]
         },
         "call": {
-          "line": 110,
+          "line": 119,
           "params": [
             "projectPath",
             "key",
@@ -16456,7 +16458,7 @@
           "purpose": "One request to a machine's Chief; a failure always comes back as `{ ok: false, message }`."
         },
         "decide": {
-          "line": 121,
+          "line": 130,
           "params": [
             "projectPath",
             "key",
@@ -16469,14 +16471,14 @@
           "purpose": "The user's word on one thing that waits: an approval, or the CLI's own request."
         },
         "turnOver": {
-          "line": 136,
+          "line": 145,
           "params": [
             "m"
           ],
           "purpose": "The context was cleared: what was said moves above the line, and the next session begins empty."
         },
         "take": {
-          "line": 143,
+          "line": 152,
           "params": [
             "m",
             "{ state",
@@ -16487,7 +16489,7 @@
           "purpose": "Take in what the Chief's host says of itself; only the fields that are there."
         },
         "open": {
-          "line": 154,
+          "line": 163,
           "params": [
             "projectPath",
             "key"
@@ -16495,7 +16497,7 @@
           "purpose": "The conversation itself, from now on kept up to date."
         },
         "settings": {
-          "line": 178,
+          "line": 187,
           "params": [
             "projectPath",
             "key",
@@ -16504,21 +16506,30 @@
           "purpose": "Mode and notes; the host answers with what they are now."
         },
         "refresh": {
-          "line": 189,
+          "line": 198,
           "params": [
             "projectPath"
           ],
           "purpose": "Where this project has a Chief now, and each one's state."
         },
+        "switchKind": {
+          "line": 234,
+          "params": [
+            "projectPath",
+            "key",
+            "kind"
+          ],
+          "purpose": "Run a machine's Chief as the other kind. The host answers `{ ok, kind }`,"
+        },
         "waiting": {
-          "line": 217,
+          "line": 250,
           "params": [
             "m"
           ],
           "purpose": "Things waiting on the user at one machine's Chief."
         },
         "waitingCount": {
-          "line": 225,
+          "line": 258,
           "params": [
             "projectPath",
             "{ besidesAgents = false } = {}"
@@ -16526,7 +16537,7 @@
           "purpose": "Over every machine of a project. `besidesAgents`: without the cards that"
         },
         "init": {
-          "line": 229
+          "line": 262
         }
       },
       "ipc": {
@@ -16538,7 +16549,7 @@
         ],
         "emits": []
       },
-      "sizeBytes": 12233,
+      "sizeBytes": 14268,
       "extraction": {
         "status": "parsed"
       },
@@ -16552,6 +16563,7 @@
           "refresh": "11873f4dd8ec40b0",
           "selected": "b207292e1395d1fb",
           "settings": "603d7a14cf47907e",
+          "switchKind": "87fa097d0f272f49",
           "take": "0a15ef6b4daabdd8",
           "turnOver": "c3a7656610a7eb67",
           "waiting": "8d4dbd5da22a16fd",
@@ -16661,6 +16673,8 @@
         "statusLine",
         "machineLine",
         "lockedText",
+        "kindOf",
+        "switchNotice",
         "agentGroups",
         "agentsLine",
         "queueOf"
@@ -16759,7 +16773,7 @@
           "purpose": "The conversation, from chatTranscript's items:"
         },
         "clearedRows": {
-          "line": 251,
+          "line": 253,
           "params": [
             "{ sessionId",
             "events }",
@@ -16768,14 +16782,14 @@
           "purpose": "What was said before the context was cleared: one earlier session"
         },
         "permissionBody": {
-          "line": 263,
+          "line": 265,
           "params": [
             "input"
           ],
           "purpose": "Everything a tool would be used with, so the user sees what they allow: the command, else every field."
         },
         "decision": {
-          "line": 275,
+          "line": 277,
           "params": [
             "record",
             "terminals"
@@ -16783,14 +16797,14 @@
           "purpose": "One thing that waits on the user, ready to draw: an approval of the Chief's"
         },
         "answerOptions": {
-          "line": 306,
+          "line": 308,
           "params": [
             "prompt"
           ],
           "purpose": "A prompt's options for a person: which leave a lasting permission, which need typing in the terminal."
         },
         "answerButton": {
-          "line": 312,
+          "line": 314,
           "params": [
             "options",
             "choice"
@@ -16798,7 +16812,7 @@
           "purpose": "The button that answers with `choice`, and what to know before pressing it."
         },
         "waitingOn": {
-          "line": 320,
+          "line": 322,
           "params": [
             "machine",
             "terminals"
@@ -16806,11 +16820,11 @@
           "purpose": "Everything waiting on one machine's Chief, oldest first."
         },
         "matrix": {
-          "line": 329,
+          "line": 331,
           "purpose": "What each send mode does by itself. The rules are leadRules'; this is how they read."
         },
         "statusLine": {
-          "line": 345,
+          "line": 350,
           "params": [
             "state",
             "waiting = 0"
@@ -16818,29 +16832,36 @@
           "purpose": "The Chief's state in a word or two, and the color of its dot."
         },
         "machineLine": {
-          "line": 356,
+          "line": 364,
           "params": [
             "machine",
             "waiting = 0"
           ],
           "purpose": "The same for a machine: while its server is away, only that is certain."
         },
+        "switchNotice": {
+          "line": 377,
+          "params": [
+            "machine"
+          ],
+          "purpose": "The Chief is on its way to the other kind and waits for a turn to end"
+        },
         "lockedText": {
-          "line": 365,
+          "line": 385,
           "params": [
             "machine"
           ],
           "purpose": "Why nothing can be written to a machine's Chief now, or null."
         },
         "agentGroups": {
-          "line": 381,
+          "line": 404,
           "params": [
             "rows"
           ],
           "purpose": "The agents beside the conversation: `[{ key, label, agents }]`, the ones"
         },
         "agentsLine": {
-          "line": 391,
+          "line": 414,
           "params": [
             "rows",
             "waiting = 0"
@@ -16848,7 +16869,7 @@
           "purpose": "The agents in a line, for a Chief nobody has talked to yet: \"2 agents"
         },
         "queueOf": {
-          "line": 404,
+          "line": 427,
           "params": [
             "payload",
             "{ projectPath",
@@ -16871,7 +16892,7 @@
           ]
         }
       },
-      "sizeBytes": 26144,
+      "sizeBytes": 27907,
       "extraction": {
         "status": "parsed"
       },
@@ -16896,6 +16917,7 @@
           "permissionBody": "9b4d83b777cd00d5",
           "queueOf": "b11109d90ec4c1ac",
           "statusLine": "f6f671f33acc8c37",
+          "switchNotice": "f07d60274da458a8",
           "targetLabel": "41c83fc841c917bd",
           "timeline": "f5a05a6f779a36f9",
           "toolLine": "68c7a99e37a4b22f",
@@ -45978,7 +46000,7 @@
           "purpose": "A window over a server whose log is `log`; `storage` outlives a window, as localStorage does."
         }
       },
-      "sizeBytes": 6349,
+      "sizeBytes": 9654,
       "extraction": {
         "status": "parsed"
       },
@@ -46077,7 +46099,7 @@
           ]
         }
       },
-      "sizeBytes": 19986,
+      "sizeBytes": 23066,
       "extraction": {
         "status": "parsed"
       },
@@ -50635,7 +50657,7 @@
           "purpose": "A desktop with one saved server, `k1`. `has(method)`: what the server there can answer."
         }
       },
-      "sizeBytes": 20902,
+      "sizeBytes": 21581,
       "extraction": {
         "status": "parsed"
       },
@@ -57192,6 +57214,6 @@
       "truncated": false,
       "samples": []
     },
-    "revision": "486705e649ef90d1878cf5407391316cbb9d09741b34982a21dbd5698ae94015"
+    "revision": "a76ec0a23b05d54e3360da6f339632e747f4d839970dbfd0275fc4fe35a81feb"
   }
 }

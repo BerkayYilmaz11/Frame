@@ -3,10 +3,17 @@
  * (chief-chat-screen). The one place the screen, the sidebar row and Needs
  * you read from; the truth stays in the main process (chiefChatHost).
  *
- * A machine: { key, serverKey, label, kind: 'chat'|'terminal', connected, link,
+ * A machine: { key, serverKey, label, kind: 'chat'|'terminal', legacy, connected, link,
  *   state, mode, notes, pending, events, truncated, earlier, keeps, opened, away, gap }
  * `key` is 'local' for this Mac, else the server's key. `events` fills once
  * the conversation is opened; until then only the state and what waits are kept.
+ *
+ * `kind` is how Frame can reach the Chief there: 'chat' when the machine
+ * serves the conversation, 'terminal' (`legacy`) for a server too old for it.
+ * How the Chief itself runs is its host's word, in `state` (chief-kind-switch):
+ * `state.kind` 'chat' | 'terminal', `state.chosen` (somebody picked it),
+ * `state.switching` (a switch waits for a turn to end). `runsIn(m)` is the
+ * answer for both.
  *
  * `earlier`: [{ sessionId, events }], what was said before each time the
  * context was cleared, oldest first. `keeps` is false for a server on a version
@@ -35,6 +42,8 @@ let serverTimer = null;
 let initialized = false;
 
 const keyOf = (serverKey) => serverKey || LOCAL;
+// What a state has when its host does not say: a host from before the kind runs a conversation.
+const NO_STATE = Object.freeze({ held: [], requests: [], error: null, kind: 'chat', chosen: false, switching: null });
 
 function emit(change) {
   for (const fn of listeners) {
@@ -49,8 +58,8 @@ function onChange(fn) {
 
 function blank(key) {
   return {
-    key, serverKey: key === LOCAL ? null : key, label: key === LOCAL ? 'This Mac' : key, kind: 'chat', connected: true,
-    state: { status: 'none', sessionId: null, held: [], requests: [], error: null }, mode: 'user-guided', notes: true, pending: [],
+    key, serverKey: key === LOCAL ? null : key, label: key === LOCAL ? 'This Mac' : key, kind: 'chat', legacy: false, connected: true,
+    state: { status: 'none', sessionId: null, ...NO_STATE }, mode: 'user-guided', notes: true, pending: [],
     link: 'connected', events: [], truncated: false, earlier: [], keeps: true, opened: false, away: null, gap: null,
   };
 }
@@ -143,7 +152,7 @@ function turnOver(m) {
 function take(m, { state: next, mode, notes, pending } = {}) {
   if (next) {
     if (next.sessionId !== m.state.sessionId && m.events.length && m.events[0].sessionId !== next.sessionId) turnOver(m);
-    m.state = { held: [], requests: [], error: null, ...next };
+    m.state = { ...NO_STATE, ...next, kind: next.kind === 'terminal' ? 'terminal' : 'chat' };
   }
   if (mode) m.mode = mode;
   if (notes !== undefined) m.notes = notes !== false;
@@ -196,7 +205,7 @@ async function refresh(projectPath) {
   for (const f of found) {
     const key = keyOf(f.serverKey);
     seen.add(key);
-    const m = Object.assign(ensure(projectPath, key), { label: f.label, kind: f.kind, link: f.link || 'connected' });
+    const m = Object.assign(ensure(projectPath, key), { label: f.label, kind: f.kind, legacy: f.kind === 'terminal', link: f.link || 'connected' });
     if (f.connected === false) leave(projectPath, m);
     else m.connected = true;
   }
@@ -209,6 +218,30 @@ async function refresh(projectPath) {
     take(m, r);
     emit({ projectPath, key: m.key, what: 'state' });
   }));
+}
+
+// ─── the kind (chief-kind-switch) ───────────────────────────
+
+/** Where a machine's Chief runs: 'chat' on Frame's screen, 'terminal' in its Chief terminal. */
+const runsIn = (m) => (m && (m.legacy || m.state.kind === 'terminal') ? 'terminal' : 'chat');
+
+/**
+ * Run a machine's Chief as the other kind. The host answers `{ ok, kind }`,
+ * `{ ok, waiting }` (it happens when the turn ends) or `{ ok, cancelled }`,
+ * and says how it is now through its state. A server too old for the
+ * conversation has nothing to switch.
+ */
+async function switchKind(projectPath, key, kind) {
+  const m = machine(projectPath, key);
+  if (!m) return { ok: false, message: 'That Chief is not there any more.' };
+  if (m.legacy) return { ok: false, reason: 'outdated', message: `The Chief on ${m.label} runs in a terminal, and its Frame Server is too old to change that. Update it under Servers ▸ Update.` };
+  const r = await call(projectPath, key, 'switch', { kind });
+  if (r.ok !== false && !r.waiting && !r.cancelled && r.kind) {
+    // Its state follows by itself; until then the window already knows.
+    m.state = { ...m.state, kind: r.kind === 'terminal' ? 'terminal' : 'chat', chosen: true, switching: null };
+    emit({ projectPath, key, what: 'state' });
+  }
+  return r;
 }
 
 // ─── what waits ─────────────────────────────────────────────
@@ -270,5 +303,5 @@ function init() {
 }
 
 module.exports = {
-  LOCAL, init, onChange, machines, machine, selected, select, open, call, decide, settings, refresh, waiting, waitingCount,
+  LOCAL, init, onChange, machines, machine, selected, select, open, call, decide, settings, refresh, waiting, waitingCount, runsIn, switchKind,
 };

@@ -245,3 +245,41 @@ test('the start screen says what the agents do, and leaves plain shells out', ()
     '2 agents waiting on you', '1 agent working, 2 waiting on you', 'No agent is running here, nothing waiting on you', 'No agent is running here, nothing waiting on you',
   ]);
 });
+
+// ─── the kind (chief-kind-switch T07) ──────────────────────
+
+test('turns made in a terminal are one line in the conversation, with when', () => {
+  const events = [
+    { seq: 1, type: 'user', text: 'Hello', at: '2026-12-26T10:00:00.000Z' },
+    { seq: 2, type: 'text', text: 'Hi.' },
+    { seq: 3, type: 'turn_end' },
+    { seq: 4, type: 'host', name: 'terminal', data: { from: '2026-12-26T10:05:00.000Z', to: '2026-12-26T11:40:00.000Z' }, at: '2026-12-26T11:40:00.000Z' },
+    { seq: 5, type: 'user', text: 'Back here', at: '2026-12-26T11:41:00.000Z' },
+  ];
+  const rows = M.timeline(T.transcript(events, { opening: true }).items, { terminals: TERMS });
+  assert.deepEqual(rows.map((r) => [r.kind, r.text]), [['user', 'Hello'], ['agent', 'Hi.'], ['gap', 'Continued in a terminal'], ['user', 'Back here']]);
+  assert.deepEqual([rows[2].from, rows[2].to], ['2026-12-26T10:05:00.000Z', '2026-12-26T11:40:00.000Z']);
+  const bare = M.timeline(T.transcript([{ seq: 1, type: 'host', name: 'terminal', data: {} }], { opening: true }).items);
+  assert.deepEqual([bare[0].text, bare[0].from, bare[0].to], ['Continued in a terminal', null, null], 'a Chief begun there has no start to name');
+});
+
+test('a Chief in a terminal: its status, why nothing can be written here, and a switch that waits', () => {
+  const here = { label: 'This Mac', serverKey: null, connected: true, state: { status: 'stopped', sessionId: 's1', kind: 'terminal' } };
+  assert.equal(M.kindOf(here), 'terminal');
+  assert.equal(M.kindOf({ ...here, state: { status: 'idle' } }), 'chat', 'nothing said: a conversation');
+  assert.equal(M.kindOf({ legacy: true, state: {} }), 'terminal', 'a server too old for the conversation');
+  assert.deepEqual(M.machineLine(here), { text: 'In a terminal', tone: 'off', pulse: false });
+  assert.equal(M.lockedText(here), 'The Chief runs in a terminal. Write to it there, or bring it back to the conversation.');
+  assert.match(M.lockedText({ ...here, serverKey: 'k1', label: 'devbox' }), /^The Chief runs in a terminal on devbox\./);
+  assert.match(M.lockedText({ ...here, serverKey: 'k1', label: 'devbox', connected: false, link: 'off' }), /devbox is not connected/, 'a server that is away says that first');
+  assert.equal(M.switchNotice(here), null);
+
+  const going = { ...here, state: { status: 'working', kind: 'chat', switching: 'terminal' } };
+  assert.deepEqual(M.statusLine(going.state, 3), { text: 'Moving to a terminal', tone: 'working', pulse: true });
+  assert.deepEqual(M.switchNotice(going), { text: 'The Chief continues in a terminal when this turn ends.', undo: 'Stay here', to: 'chat' });
+  assert.equal(M.lockedText(going), null, 'what is written meanwhile waits, as always');
+  const coming = { ...here, state: { ...here.state, switching: 'chat' } };
+  assert.equal(M.statusLine(coming.state).text, 'Coming back');
+  assert.deepEqual([M.switchNotice(coming).undo, M.switchNotice(coming).to], ['Stay in the terminal', 'terminal']);
+  assert.equal(M.switchNotice({ state: { status: 'idle' } }), null);
+});

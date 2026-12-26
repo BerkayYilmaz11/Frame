@@ -40,3 +40,10 @@ _Captured: 2026-12-26 · 7 file change(s)_
 _Captured: 2026-12-26 · 3 file change(s)_
 
 ---
+## T07 — What the window knows of the kind
+
+`chiefChats` reads `kind`, `chosen` and `switching` from the Chief's state, keeps `legacy` for a server without `chief.*`, and has `runsIn` and `switchKind`; `chiefModel` has the "Continued in a terminal" divider (with `from` / `to` for the screen to format), `kindOf`, `switchNotice`, the status words and the locked text. A machine's `kind` still means how Frame reaches the Chief there; the Chief's own kind is `state.kind`. A server that has the conversation but not the switch answers with reason `outdated` from `leadManager.callServerChief`.
+
+_Captured: 2026-12-26 · 6 file change(s)_
+
+---

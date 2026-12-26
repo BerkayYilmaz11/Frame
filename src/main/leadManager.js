@@ -361,7 +361,11 @@ async function callServerChief({ serverKey, projectPath, method, ...args }) {
     // "Run `claude` in a terminal" means one over there.
     return r && r.ok === false && (r.reason === 'signedOut' || r.reason === 'notInstalled') ? { ...r, message: `On ${link.host}: ${r.message}` } : r;
   } catch (e) {
-    if (/Unknown method/i.test(e.message)) return { ok: false, reason: 'terminal', message: `The Chief on ${link.host} runs in a terminal. Update Frame Server there to talk to it here (Servers ▸ Update).` };
+    if (/Unknown method/i.test(e.message)) {
+      // It has the conversation but not the switch (chief-kind-switch): say so instead of failing.
+      if (method === 'switch' && chiefKinds.get(serverKey) === 'chat') return { ok: false, reason: 'outdated', message: `Frame Server on ${link.host} is too old to move its Chief to a terminal. Update it under Servers ▸ Update, then try again.` };
+      return { ok: false, reason: 'terminal', message: `The Chief on ${link.host} runs in a terminal. Update Frame Server there to talk to it here (Servers ▸ Update).` };
+    }
     return { ok: false, reason: 'failed', message: e.message };
   }
 }

@@ -11949,13 +11949,13 @@
       "title": "Teach the window's data the kind: `kind`, `chosen`, `switching`, `legacy` and `switchKind` in `src/renderer/chief/chiefChats.js` (an older server's \"Unknown method\" becomes a sentence naming the update), and the \"Continued in a terminal\" line, the locked text and the status line in `src/renderer/chief/chiefModel.js`, with `test/chiefChats.test.js` and `test/chiefModel.test.js`",
       "description": "",
       "source": "spec:chief-kind-switch:T07",
-      "status": "pending",
+      "status": "completed",
       "priority": "medium",
       "category": "feature",
       "context": "From spec: chief-kind-switch",
       "createdAt": "2026-12-26T09:19:40.734Z",
-      "updatedAt": "2026-12-26T09:19:40.734Z",
-      "completedAt": null
+      "updatedAt": "2026-12-26T10:12:05.520Z",
+      "completedAt": "2026-12-26T10:12:05.520Z"
     },
     {
       "id": "task-spec-chief-kind-switch-T08",
@@ -12010,7 +12010,7 @@
       "completedAt": null
     }
   ],
-  "lastUpdated": "2026-12-26T10:07:51.427Z",
+  "lastUpdated": "2026-12-26T10:12:05.822Z",
   "metadata": {
     "totalCreated": 935
   }
